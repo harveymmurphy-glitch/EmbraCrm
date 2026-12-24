@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Tests the commit hook in a throw-away copy of this repository.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+copy=$(mktemp -d)
+trap 'rm -rf "$copy"' EXIT
+git ls-files -z --cached --others --exclude-standard | tar c --null -T - | tar x -C "$copy"
+cd "$copy"
+git init -q
+git config core.hooksPath .githooks
+git config commit.gpgsign false
+git config user.name test && git config user.email test@example.com
+
+try() { # expected result, name of the case
+  if output=$(git commit -qm "$2" 2>&1); then got=accepted; else got=refused; fi
+  [ "$got" = "$1" ] || { echo "FAIL: $2: expected $1, got $got: $output" >&2; exit 1; }
+  echo "ok: $2: $got"
+}
+next() { sed -i.bak "s/^- Exact next action: .*/- Exact next action: $1/" PROGRESS.md && rm -f PROGRESS.md.bak; }
+
+git add -A
+try accepted "first commit"
+echo >> README.md; git add README.md
+try refused "next action unchanged"
+next two
+try refused "next action changed but not staged"
+echo "import os, sys; x=1" > equip_core/bad.py; git add -A
+try refused "a Python file that fails the linter"
+git rm -qf equip_core/bad.py; echo "echo \$undefined" > dev/bad.sh; git add -A
+try refused "a shell script that fails the linter"
+git rm -qf dev/bad.sh; git add -A
+try accepted "good commit"
+git rm -q PROGRESS.md
+try refused "PROGRESS.md removed"

@@ -2,11 +2,11 @@
 
 ## RESUME HERE
 
-- Task: T01 (learn the framework; repository, tests, environments). Status: doing. Done in it so far: blueprint, prompt and this board saved; spec written (docs/tasks/T01.md).
-- Exact next action: run dev/setup.sh from nothing, then write dev/test_hook.sh, dev/test.sh and equip_core/tests/test_environment.py.
+- Task: T01 (learn the framework; repository, tests, environments). Status: doing. Done in it: spec (docs/tasks/T01.md), pinned engine image, set-up script, commit hook, first tests pass.
+- Exact next action: check acceptance tests 2, 3, 4, 7 and 8 of docs/tasks/T01.md by hand, then run dev/setup.sh in a fresh clone with no image and no volumes.
 - Last approved tag: none yet. Half-done since then: everything in T01.
-- Commands to start the system and run the tests: none yet, T01 adds them.
-- Last test run: none yet.
+- Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
+- Last test run: `dev/test.sh`, 7 hook cases and 3 app tests passed, 2026-12-25.
 - Last audit: none yet.
 
 ## WAITING ON ME
