@@ -2,8 +2,8 @@
 
 ## RESUME HERE
 
-- Task: T01 (learn the framework; repository, tests, environments). Status: doing. Done in it so far: blueprint, prompt and this board saved.
-- Exact next action: write docs/tasks/T01.md (spec of the development environment script, 30 lines or fewer).
+- Task: T01 (learn the framework; repository, tests, environments). Status: doing. Done in it so far: blueprint, prompt and this board saved; spec written (docs/tasks/T01.md).
+- Exact next action: write dev/Dockerfile, dev/apps.json and dev/compose.yaml, then build the image.
 - Last approved tag: none yet. Half-done since then: everything in T01.
 - Commands to start the system and run the tests: none yet, T01 adds them.
 - Last test run: none yet.
@@ -11,7 +11,11 @@
 
 ## WAITING ON ME
 
-- 2026-12-25: nothing asked yet.
+- Since 2026-12-25: may I create the private GitHub repository `equip-core` in the account harveymmurphy-glitch and push after every commit? Until then the only copy is in the working session.
+- Since 2026-12-25: a WhatsApp Business account with a test number (needed at T09, approval can take 2.5 weeks).
+- Since 2026-12-25: an API account for the product's AI, with a low spending limit (needed at T10).
+- Since 2026-12-25: the name of a stand-in who will learn to restore a company alone (needed at T15).
+- Before the first customer: a lawyer's check of the open-source licences and the privacy law.
 
 ## GATES
 
