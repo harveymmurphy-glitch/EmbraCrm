@@ -1,0 +1,110 @@
+# PROGRESS
+
+## RESUME HERE
+
+- Task: T01 (learn the framework; repository, tests, environments). Status: doing. Done in it so far: blueprint, prompt and this board saved.
+- Exact next action: write docs/tasks/T01.md (spec of the development environment script, 30 lines or fewer).
+- Last approved tag: none yet. Half-done since then: everything in T01.
+- Commands to start the system and run the tests: none yet, T01 adds them.
+- Last test run: none yet.
+- Last audit: none yet.
+
+## WAITING ON ME
+
+- 2026-12-25: nothing asked yet.
+
+## GATES
+
+- Demand: open. Blocks the offline field app (T22).
+- CRM edition: open. Blocks stage 2.
+- Service edition: open. Blocks stage 3.
+- ERP edition: open. Blocks stage 4.
+- Factory and trade packs: open. Blocks stage 5.
+
+## TASK BOARD
+
+Stage 1, CRM
+
+- T01 doing: Learn the framework; repository, tests, environments
+- T02 todo: New-customer set-up: one database each, backups, tested restore, monitoring
+- T03 todo: App shell and design system
+- T04 todo: Roles, two-step sign-in, support-access rules, secrets
+- T05 todo: Privacy: consent, export, erasure, supplier list
+- T06 todo: Companies, contacts, sites, equipment, duplicates, Excel import
+- T07 todo: Leads, pipeline, visits, lead sources
+- T08 todo: Items with cost and HSN, site survey, quotes and approvals
+- T09 todo: WhatsApp inbox and call log
+- T10 todo: AI gateway: scope, limits, approvals, log, cost cap
+- T11 todo: AI capture and drafting
+- T12 todo: Basic jobs and service contracts with reminders
+- T13 todo: Security test and fixes
+- T14 todo: Hindi and English, help, onboarding
+- T15 todo: Breach runbook and a trained stand-in
+- T16 todo: Leak tests for caches and router, restricted keys
+- T17 todo: CRM pilot feedback
+
+Stage 2, Service
+
+- T18 todo: Job stages, timesheets, expenses, labour rates
+- T19 todo: Tickets, service levels, warranty and contract cover
+- T20 todo: Preventive visits, contract billing, renewals
+- T21 todo: Dispatch board with skills
+- T22 todo: Offline field app and job certificate
+- T23 todo: Two-way Tally program: signed, updated, daily matching
+- T24 todo: Job margin: quoted, committed, actual
+- T25 todo: Dashboards and KPIs
+- T26 todo: E-sign and payment links
+- T27 todo: Subscriptions and admin console
+- T28 todo: Full penetration test and fixes
+- T29 todo: Pack: equipment sales and service
+- T30 todo: Commitments register and opening job costs
+- T31 todo: Job code in Tally, one source per cost
+- T32 todo: Warnings: stalled deals, slow replies, lapsing contracts, margin
+- T33 todo: API keys, limits, versioning
+- T34 todo: Expense claims from the engine’s HR app
+- T35 todo: Service pilot feedback
+
+Stage 3, ERP
+
+- T36 todo: Stock, purchasing and orders: set-up, screens, permissions
+- T37 todo: GST invoicing, e-invoice, e-way bill, return data
+- T38 todo: Advances, retention, measured bills, TDS
+- T39 todo: Books: ledger set-up, bank matching, statements, year-end rehearsal
+- T40 todo: Maker and checker, period lock, edit log
+- T41 todo: Cut-over kit from Tally
+- T42 todo: Van and site stock rule, refused-parts queue
+- T43 todo: Work in progress and cost to complete
+- T44 todo: Customer portal
+- T45 todo: Email and calendar sync
+- T46 todo: Subcontractor bills, guarantees, returns, warranty claims
+- T47 todo: Supplier bill and receipt capture
+- T48 todo: Assets, budgets, several companies: set-up
+- T49 todo: Labour journal to the ledger
+- T50 todo: Off-server log of changed ledger and stock rows
+- T51 todo: Site returns, certificates, deadline alert
+- T52 todo: Finance pilot feedback
+
+Stage 4, Packs
+
+- T53 todo: BOM-based estimating
+- T54 todo: Work-order and shop-floor screens
+- T55 todo: Quality, job work, export papers
+- T56 todo: Pack: make to order
+- T57 todo: Distribution: price lists, credit hold, reorder, rep app
+- T58 todo: Barcode warehouse app
+- T59 todo: Rental: calendar, hire terms, deposits, condition photos
+- T60 todo: Factory and distributor pilots
+
+Stage 5, Agents, Gulf
+
+- T61 todo: Four agents: collections, purchasing, dispatch, month-end
+- T62 todo: Plain-language questions, forecasts, what-if tests
+- T63 todo: Campaigns, targets, commission, dealers
+- T64 todo: HR set-up and payroll export
+- T65 todo: Gulf: Arabic, UAE provider, Saudi rules
+- T66 todo: Set-up by description, live job view, agent endpoint
+- T67 todo: Deliveries, transporters, proof of delivery
+
+## KNOWN PROBLEMS
+
+- None yet.
