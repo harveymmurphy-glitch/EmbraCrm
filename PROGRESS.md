@@ -3,7 +3,7 @@
 ## RESUME HERE
 
 - Task: T01 (learn the framework; repository, tests, environments). Status: doing. Done in it so far: blueprint, prompt and this board saved; spec written (docs/tasks/T01.md).
-- Exact next action: get `docker compose -f dev/compose.yaml build` to pass, then freeze dev/constraints.txt from the built image.
+- Exact next action: run dev/setup.sh from nothing, then write dev/test_hook.sh, dev/test.sh and equip_core/tests/test_environment.py.
 - Last approved tag: none yet. Half-done since then: everything in T01.
 - Commands to start the system and run the tests: none yet, T01 adds them.
 - Last test run: none yet.

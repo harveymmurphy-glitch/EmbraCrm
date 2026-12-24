@@ -21,11 +21,19 @@ while read -r app tag commit url; do
   fi
   [ "$(git -C "apps/$app" rev-parse HEAD)" = "$commit" ] || { echo "$app $tag is not commit $commit" >&2; exit 1; }
 done < pins/engine.txt
+# Company data gets its own volume at sites/. What belongs to the engine stays in the image, linked from there.
+rm -rf sites/assets && mkdir assets && ln -s ../assets sites/assets
+bench build
 mv ~/app apps/equip_core
-echo equip_core >> sites/apps.txt
+printf '\nequip_core\n' >> sites/apps.txt
 uv pip install --python env/bin/python -e apps/equip_core
 bench setup requirements --dev equip_core
-bench build
+bench set-config -g db_host db
+bench set-config -g redis_cache redis://redis-cache:6379
+bench set-config -g redis_queue redis://redis-queue:6379
+bench set-config -g redis_socketio redis://redis-queue:6379
+sed -i '/^watch:/d' Procfile
+for f in apps.txt common_site_config.json; do mv "sites/$f" . && ln -s "../$f" "sites/$f"; done
 rm -rf ~/.cache
 SH
 WORKDIR /home/frappe/bench

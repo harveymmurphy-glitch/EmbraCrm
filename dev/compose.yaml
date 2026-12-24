@@ -12,6 +12,7 @@ services:
   redis-queue: *redis
   bench:
     image: equip_core_dev
+    init: true
     build:
       context: ..
       dockerfile: dev/Dockerfile
@@ -23,6 +24,7 @@ services:
       redis-cache: {condition: service_started}
       redis-queue: {condition: service_started}
     ports: ["127.0.0.1:8000:8000", "127.0.0.1:9000:9000"]
+    healthcheck: {test: [CMD, curl, -fsH, "Host: dev.localhost", "http://localhost:8000/api/method/ping"], interval: 3s, retries: 60}
     volumes: ["sites:/home/frappe/bench/sites", "..:/home/frappe/bench/apps/equip_core"]
 volumes: {db: , sites: }
 secrets:
