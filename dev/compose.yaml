@@ -1,0 +1,29 @@
+# Development system. Only this computer can reach it, and it holds generated data only.
+name: equip_core_dev
+services:
+  db:
+    image: docker.io/mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+    command: [--character-set-server=utf8mb4, --collation-server=utf8mb4_unicode_ci, --skip-character-set-client-handshake, --innodb-snapshot-isolation=OFF]
+    environment: {MARIADB_ROOT_PASSWORD: dev}
+    healthcheck: {test: [CMD, healthcheck.sh, --connect, --innodb_initialized], interval: 2s, retries: 60}
+    volumes: [db:/var/lib/mysql]
+  redis-cache: &redis
+    image: docker.io/redis:8.6.10-alpine@sha256:5624857f9a20b7d187dcf8d14b2aa7a5e4bf853ffb8658ceb83b6dfa74d6ab22
+  redis-queue: *redis
+  bench:
+    image: equip_core_dev
+    build:
+      context: ..
+      dockerfile: dev/Dockerfile
+      network: host
+      args: [HTTPS_PROXY, NO_PROXY]
+      secrets: [ca]
+    depends_on:
+      db: {condition: service_healthy}
+      redis-cache: {condition: service_started}
+      redis-queue: {condition: service_started}
+    ports: ["127.0.0.1:8000:8000", "127.0.0.1:9000:9000"]
+    volumes: ["sites:/home/frappe/bench/sites", "..:/home/frappe/bench/apps/equip_core"]
+volumes: {db: , sites: }
+secrets:
+  ca: {file: "${SSL_CERT_FILE:-/dev/null}"}

@@ -1,0 +1,29 @@
+[project]
+name = "equip_core"
+description = "CRM and ERP for equipment companies, on ERPNext"
+requires-python = ">=3.14,<3.15"
+readme = "README.md"
+dynamic = ["version"]
+
+[build-system]
+requires = ["flit_core >=3.4,<4"]
+build-backend = "flit_core.buildapi"
+
+# The linters. The commit hook and dev/lint.sh use them.
+[tool.bench.dev-dependencies]
+ruff = "==0.17.8"
+shellcheck-py = "==0.12.0.1"
+
+# The engine's own rules for apps, from its version 16 template.
+[tool.ruff]
+line-length = 110
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["F", "E", "W", "I", "UP", "B", "RUF"]
+ignore = ["B017", "B018", "B023", "B904", "E101", "E402", "E501", "E741", "F401", "F403", "F405", "F722", "W191", "UP030", "UP031", "UP032", "UP037", "UP040"]
+typing-modules = ["frappe.types.DF"]
+
+[tool.ruff.format]
+indent-style = "tab"
+docstring-code-format = true

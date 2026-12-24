@@ -1,0 +1,6 @@
+*
+!dev/engine.txt
+!dev/constraints.txt
+!pyproject.toml
+!README.md
+!equip_core/__init__.py

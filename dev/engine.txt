@@ -1,0 +1,3 @@
+frappe v16.68.0 1e59ebb8121933131de8bea83d58e8e6c80ac43b https://github.com/frappe/frappe
+erpnext v16.64.1 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35 https://github.com/frappe/erpnext
+india_compliance v16.13.0 e5fa881547471e1e668e6c1298310ec408e62948 https://github.com/resilient-tech/india-compliance
