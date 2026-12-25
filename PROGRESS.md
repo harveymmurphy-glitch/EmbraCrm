@@ -3,8 +3,8 @@
 ## RESUME HERE
 
 - Task: T02b (backups by themselves, a second store, monthly proofs, an alarm from outside), from the spec docs/tasks/T02b.md. Nothing of it is built. The two tasks before it are approved: T02a (commands to create, back up, restore and prove one customer company) and US1 (the system for the United States instead of India).
-- The market changed: the owner wrote on 2026-12-25 "we need to make this program for US, not for India". What that means for each task stands in docs/blueprint/6-united-states.md, a draft until he approves it. Until then start no task that depends on tax, the link to the books, messages, language, prices or law.
-- Exact next action: build T02b, tests first, in a new file equip_core/tests/test_keeper.py that uses test.localhost and one company of its own. Then equip_core/keeper.py, the options `--second` in equip_core/commands.py, and in dev/: the second store (rclone, pinned by digest) and the statement limit of 1 GB for the database and its programs. The spec is approved. Facts already tried out stand in docs/engine.md under "restic".
+- The target changed twice, last on 2026-12-26 (his words are in docs/log.md): big warehouses and home care centres, first in the United States, then in the Emirates; the CRM must be ready first, may be built on ready-made open-source CRMs, and must be the easiest and safest to use; prices at about 70% of what Zoho and Odoo charge. docs/blueprint/6-united-states.md is a draft for the old buyers and has to be rewritten for these.
+- Exact next action: compare ready-made open-source CRMs (licence, upkeep, ease, home care, warehouses) and try the best one on our engine; then rewrite docs/blueprint/6-united-states.md for the new buyers, put the CRM first on the task board, and let the owner decide on the CRM's licence. T02b (automatic backups; its spec is approved) moves to just before the first customer goes live.
 - The owner's copy: he wants every file on his PC as well, in the git clone `C:\CRM-ERP`. Bring it up to date after every push, with the steps in docs/log.md under "The owner's copy". When the folder isn't connected to the session, ask him to press Pull there.
 - Last approved: T02a-approved and US1-approved, both on the commit "T02a and US1 approved" of 2026-12-26. Nothing is half-done since then; T02b has only its spec.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh` (about 8 minutes, most of it the company commands); when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
@@ -17,8 +17,7 @@
 - Since 2026-12-25: an API account for the product's AI, with a low spending limit (needed at T10).
 - Since 2026-12-25: the name of a stand-in who will learn to restore a company alone (needed at T15).
 - Before the first customer: a US lawyer's check of the open-source licences and the privacy law.
-- Since 2026-12-25: does he want the repository public? Told on 2026-12-25: competitors can read it and probably reuse it, and no licence forces it to be public.
-- Since 2026-12-25: his approval of docs/blueprint/6-united-states.md, the US version of the plan, and the five decisions at its end (buyers, first states, which company sells, support hours, prices).
+- Since 2026-12-26: making the repository private. He does it himself: first install the Claude GitHub App for this repository (https://github.com/apps/claude), then Settings, General, Change visibility. In the other order the AI loses access.
 
 ## GATES
 
