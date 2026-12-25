@@ -19,13 +19,19 @@ def create_company(site, company_name, gstin):
 @click.option("--all", "every", is_flag=True, help="Every company on this server")
 def backup_company(sites, every):
 	"""Take an encrypted snapshot of a company's database, files and settings."""
+	from frappe.utils import get_sites
+
 	from equip_core import company
 
+	if not sites and not every:
+		raise click.UsageError("Name a company or use --all.")
+	if every:
+		sites = [site for site in get_sites(".") if not site.endswith("_new")]
 	failed = []
-	for site in company.companies() if every else sites:
+	for site in sites:
 		try:
 			company.backup(site)
-		except Exception as error:
+		except (Exception, SystemExit) as error:  # the engine exits on some faults
 			click.echo(f"{site}: {error}", err=True)
 			failed.append(site)
 	if failed:

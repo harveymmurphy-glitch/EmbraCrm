@@ -24,20 +24,20 @@ from frappe.database import drop_user_and_database
 from frappe.database.mariadb.setup_db import get_root_connection
 from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
 from frappe.installer import _new_site, update_site_config
-from frappe.utils import get_sites, getdate, nowdate, strip_html
+from frappe.utils import getdate, nowdate, strip_html
 from frappe.utils.background_jobs import get_queue, get_queue_list, get_redis_conn
 from frappe.utils.backups import new_backup
 from frappe.utils.doctor import purge_pending_jobs
 from frappe.utils.password import decrypt
 from frappe.utils.scheduler import enable_scheduler
 from india_compliance.gst_india.utils import validate_gstin
-from packaging.version import Version
+from packaging.version import InvalidVersion, Version
 from rq import SimpleWorker
 
 NAME = re.compile(r"(?=.{1,80}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*")
-# With these settings nobody can save in a company, nothing is scheduled in it, and the jobs that the engine
-# queues for it wait in queues of its own, where only finish_jobs() finds them.
-CLOSED = ("maintenance_mode", "pause_scheduler", "bench_id")
+# With these settings the web server refuses a company, nothing is scheduled in it, and the jobs that the
+# engine queues for it wait in queues of its own, where only finish_jobs() finds them.
+CLOSED = ("maintenance_mode", "allow_reads_during_maintenance", "pause_scheduler", "bench_id")
 
 
 def create(site, company_name, gstin=None):
@@ -47,7 +47,7 @@ def create(site, company_name, gstin=None):
 		store = snapshots(site)
 		if store:
 			raise ClickException(f"{site} has {len(store)} old backups. Restore it or choose another name.")
-		frappe.init("")
+		enter("")
 		try:
 			validate_gstin(gstin)
 		except frappe.ValidationError as error:
@@ -69,26 +69,33 @@ def create(site, company_name, gstin=None):
 def backup(site):
 	"""Takes one snapshot. The database goes first, so every file it mentions is in the snapshot."""
 	with locked(f"{site}.backup"):
+		if not os.path.exists(f"{site}/site_config.json"):
+			raise ClickException(f"There is no company {site}.")
 		connect(site)
-		apps = frappe.get_all("Installed Application", fields=["app_name", "app_version"])
-		labels = ",".join(f"{app.app_name}={app.app_version}" for app in apps)
+		labels = ",".join(f"{app}={version}" for app, version in versions_of_data().items())
 		kept = {k: v for k, v in settings_of(site).items() if not k.startswith("db_") and k not in CLOSED}
-		dump, settings = Path(site, "db.sql"), Path(site, "settings.json")
+		# restic encrypts. The engine would do it a second time if the company ticked that box.
+		frappe.local.system_settings = frappe.get_doc("System Settings").update({"encrypt_backup": 0})
+		folder = Path(site, "backup")
 		try:
-			packed = new_backup(ignore_files=True, ignore_conf=True, force=True).backup_path_db
+			packed = new_backup(ignore_files=True, force=True, backup_path=str(folder)).backup_path_db
 			# Plain, because a compressed dump changes everywhere and would be stored in full each time.
-			with gzip.open(packed) as source, dump.open("wb") as target:
+			with gzip.open(packed) as source, open(folder / "db.sql", "wb") as target:
 				shutil.copyfileobj(source, target)
-			os.remove(packed)
-			settings.write_text(json.dumps(kept))
-			paths = [dump.name, settings.name, "public", "private", "--exclude=private/backups"]
+			(folder / "settings.json").write_text(json.dumps(kept))
+			paths = [
+				"backup/db.sql",
+				"backup/settings.json",
+				"public",
+				"private",
+				"--exclude=private/backups",
+			]
 			restic(site, "backup", *paths, "--host", site, "--tag", labels, cwd=site, check=True)
 		finally:
-			dump.unlink(missing_ok=True)
-			settings.unlink(missing_ok=True)
+			shutil.rmtree(folder, ignore_errors=True)
 
 
-def restore(site, snapshot="latest", replace=False, accept_damage=False):
+def restore(site, snapshot, replace, accept_damage):
 	with locked(site):
 		if os.path.exists(site) and not replace:
 			raise ClickException(f"{site} exists. Add --replace to put the backup in its place.")
@@ -110,18 +117,14 @@ def prove(site):
 		damage = rebuild(site, "latest")
 	if damage:
 		raise ClickException("\n".join(damage))
-	enter(site)
+	connect(site)
 	update_site_config("restore_proven_on", nowdate())
-
-
-def companies():
-	return [site for site in get_sites(".") if not site.endswith("_new")]
 
 
 @frappe.whitelist(allow_guest=True)
 def uses_database(name: str) -> bool:
 	"""Tells a restore whether this web process has noticed the company's new database."""
-	return secrets.compare_digest(name, frappe.conf.db_name)
+	return name == frappe.conf.db_name
 
 
 @contextmanager
@@ -152,11 +155,11 @@ def discard(folder):
 		database = settings_of(folder)["db_name"]
 		# Only these two places. Deeper down, a customer may have uploaded a file of that name.
 		configs = [*Path().glob("*/site_config.json"), *Path().glob("replaced/*/site_config.json")]
-		if [settings_of(config.parent).get("db_name") for config in configs].count(database) > 1:
+		if sum(database in config.read_text(errors="replace") for config in configs) > 1:
 			raise ClickException(
 				f"{folder} names the database of another company. Look at it before going on."
 			)
-		database_root(folder)
+		shut(database)
 		drop_user_and_database(database, database)
 	if os.path.exists(folder):
 		shutil.rmtree(folder)
@@ -167,14 +170,13 @@ def build(site, kept, **options):
 	folder, database = f"{site}_new", f"_{secrets.token_hex(8)}"
 	os.makedirs(folder, exist_ok=True)
 	own = {"db_name": database, "db_user": database, "db_password": secrets.token_urlsafe(24)}
-	closed = {"maintenance_mode": 1, "pause_scheduler": 1, "bench_id": database}
-	draft = Path(folder, "site_config.json.tmp")
-	draft.write_text(json.dumps(kept | own | closed | {"db_type": "mariadb"}))
-	draft.rename(f"{folder}/site_config.json")
+	closed = dict(zip(CLOSED, (1, 0, 1, database), strict=True))
+	write_settings(folder, kept | own | closed | {"db_type": "mariadb"})
 	enter(folder)
 	_new_site(
 		database,
 		folder,
+		db_root_username="root",
 		db_root_password=os.environ["DB_ROOT_PASSWORD"],
 		admin_password=secrets.token_urlsafe(24),
 		mariadb_user_host_login_scope="%",
@@ -201,8 +203,8 @@ def set_up_for_india(company_name, gstin):
 			"enable_audit_trail": 1,
 		}
 	)
-	if result["status"] != "ok":
-		raise ClickException(result["fail"])
+	if result["status"] != "ok" or not frappe.db.exists("Company", company_name):
+		raise ClickException(f"The books of {company_name!r} could not be made. Check its legal name.")
 	frappe.db.set_single_value("Accounts Settings", "enable_immutable_ledger", 1)
 	frappe.db.commit()
 
@@ -213,15 +215,18 @@ def rebuild(site, snapshot):
 	found = [s for s in snapshots(site) or [] if snapshot in ("latest", s["short_id"], s["id"])]
 	if not found:
 		raise ClickException(f"{site} has no such backup.")
-	engine = {app: import_module(app).__version__ for app in Path("apps.txt").read_text().split()}
+	engine = versions_of_engine()
 	for app, version in (label.split("=") for label in found[-1]["tags"]):
 		if Version(version) > Version(engine.get(app, "0")):
 			raise ClickException(f"The backup needs {app} {version}. This engine has {engine.get(app)}.")
-	restic(site, "restore", found[-1]["id"], "--target", folder, check=True)
-	kept = json.loads(Path(folder, "settings.json").read_text())
-	build(site, kept, source_sql=os.path.abspath(f"{folder}/db.sql"))
-	os.remove(f"{folder}/db.sql")
-	os.remove(f"{folder}/settings.json")
+	fetch = (site, "restore", found[-1]["id"], "--target", folder)
+	restic(*fetch, "--include=/backup", check=True)
+	files = restic(*fetch, "--exclude=/backup")
+	dump = os.path.abspath(f"{folder}/backup/db.sql")
+	# The engine's loader drops every line with these words, also a customer's record. MariaDB reads \\D as D.
+	subprocess.run(["sed", "-i", r"/^(/s/SQL SECURITY DEFINER/SQL SECURITY \\DEFINER/g", dump], check=True)
+	build(site, json.loads(Path(folder, "backup/settings.json").read_text()), source_sql=dump)
+	shutil.rmtree(f"{folder}/backup")
 	subprocess.run(["bench", "--site", folder, "migrate"], check=True)
 	finish_jobs(folder)
 	connect(folder)
@@ -229,7 +234,26 @@ def rebuild(site, snapshot):
 	# Emails waiting in the backup may have gone out since. A person looks before sending resumes.
 	frappe.db.set_default("suspend_email_queue", 1)
 	frappe.db.commit()
-	return problems(folder)
+	damage = problems(folder)
+	if files.returncode:
+		damage.append("Some files could not be fetched. restic names them above.")
+	return damage
+
+
+def versions_of_engine():
+	return {app: import_module(app).__version__ for app in Path("apps.txt").read_text().split()}
+
+
+def versions_of_data():
+	"""After an engine update a company's data is still of the version before, until it is migrated. The
+	company keeps a record of that. A record that no engine can have written is ignored."""
+	recorded = dict(frappe.get_all("Installed Application", fields=["app_name", "app_version"], as_list=True))
+	engine = versions_of_engine()
+	versions = {app: engine[app] for app in frappe.get_installed_apps()}
+	for app in versions:
+		with suppress(InvalidVersion, TypeError):
+			versions[app] = str(min(Version(recorded.get(app)), Version(engine[app])))
+	return versions
 
 
 def finish_jobs(folder):
@@ -268,20 +292,34 @@ def publish(site):
 		if os.path.exists(site):
 			retire(site)
 		os.rename(f"{site}_new", site)
-	enter(site)
-	for key in CLOSED:
-		update_site_config(key, "None")
+	write_settings(site, {k: v for k, v in settings_of(site).items() if k not in CLOSED})
 
 
 def retire(site):
 	"""Shuts the old company's database and moves its folder aside. Nothing is deleted."""
-	user = settings_of(site)["db_user"]
-	root = database_root(site)
+	try:
+		user = settings_of(site)["db_user"]
+	except (OSError, ValueError, KeyError) as error:
+		echo(f"The old settings can't be read ({error}), so the old database stays open.", err=True)
+		user = "_unknown"
+	root = shut(user)
+	try:
+		purge_pending_jobs(site=site)
+		os.makedirs("replaced", exist_ok=True)
+		os.rename(site, f"replaced/{site}-{time.strftime('%Y%m%d-%H%M%S')}")
+	except BaseException:
+		root.sql(f"alter user if exists `{user}`@`%` account unlock")
+		raise
+
+
+def shut(user):
+	"""Locks a company's database user and ends its connections, which web processes keep open."""
+	enter("")
+	frappe.flags.root_login, frappe.flags.root_password = "root", os.environ["DB_ROOT_PASSWORD"]
+	root = get_root_connection()
 	root.sql(f"alter user if exists `{user}`@`%` account lock")
 	root.sql(f"kill user `{user}`")
-	purge_pending_jobs(site=site)
-	os.makedirs("replaced", exist_ok=True)
-	os.rename(site, f"replaced/{site}-{time.strftime('%Y%m%d-%H%M%S')}")
+	return root
 
 
 def wait_until_served(site):
@@ -313,19 +351,17 @@ def snapshots(site):
 
 def restic(site, *command, **options):
 	store = {"RESTIC_REPOSITORY": f"{os.environ['RESTIC_REPOSITORY']}/{site}"}
-	return subprocess.run(["restic", *command], env=os.environ | store, text=True, **options)
-
-
-def database_root(folder):
-	enter(folder)
-	frappe.flags.root_password = os.environ["DB_ROOT_PASSWORD"]
-	return get_root_connection()
+	try:
+		return subprocess.run(["restic", *command], env=os.environ | store, text=True, **options)
+	except subprocess.CalledProcessError:
+		raise ClickException(f"restic {command[0]} failed. Its own message is above.") from None
 
 
 def enter(folder):
-	"""Makes this the company that the engine's functions work on. Without destroy() the engine would
-	silently stay in the last one."""
-	os.makedirs(f"{folder}/logs", exist_ok=True)  # the engine can't use a database without it
+	"""Makes this the company that the engine's functions work on, or none. Without destroy() the engine
+	would silently stay in the last one."""
+	if folder:
+		Path(folder, "logs").mkdir(exist_ok=True)  # the engine can't use a database without it
 	frappe.destroy()
 	frappe.init(folder)
 
@@ -337,3 +373,10 @@ def connect(folder):
 
 def settings_of(folder):
 	return json.loads(Path(folder, "site_config.json").read_text())
+
+
+def write_settings(folder, settings):
+	"""All at once, so that a kill leaves either the old settings or the new ones."""
+	draft = Path(folder, "site_config.json.draft")
+	draft.write_text(json.dumps(settings, indent=1))
+	draft.rename(f"{folder}/site_config.json")

@@ -38,9 +38,12 @@ services:
     environment:
       DB_ROOT_PASSWORD: dev-root-password
       RESTIC_REPOSITORY: /home/frappe/backups
-      RESTIC_PASSWORD: dev-backup-password
+      RESTIC_PASSWORD_FILE: /run/backup_key
       WEB_SERVER: http://bench:8000
+    configs: [{source: backup_key, target: /run/backup_key}]
     volumes: ["sites:/home/frappe/bench/sites", "..:/home/frappe/bench/apps/equip_core", "backups:/home/frappe/backups"]
 volumes: {db: , sites: , backups: }
+configs:
+  backup_key: {content: dev-backup-password}
 secrets:
   ca: {file: "${SSL_CERT_FILE:-/dev/null}"}
