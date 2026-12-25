@@ -28,6 +28,9 @@ Only add to this file. Decisions carry their reason. Each session adds up to thr
 - 2026-12-25 T02a audit round 4: lean code approved, the other three rejected, 5 faults, see docs/tasks/T02a-findings.md. "Nothing of the customer's acts in a copy" had now failed in rounds 2, 3 and 4. So instead of switching off one kind after another, a copy of the same version saves no record at all.
 - 2026-12-25 For T02b, from round 4: the search index job of a restored company can hold a worker for 25 minutes, so long jobs need a worker of their own. For the runbook: a create killed in the few milliseconds of `restic init` blocks that name until its empty store is deleted; a kill between locking and moving leaves the old company locked until the same restore is run again; a snapshot that is older than the engine and can't be migrated can't be restored by this engine.
 - 2026-12-25 The remote EmbraCrm (https://github.com/harveymmurphy-glitch/EmbraCrm, public by the owner's choice) held two commits of the owner's: an upload of the backup file and the blueprint, and their removal. Both histories were joined with a merge, so nothing was rewritten. Push after every commit from now on.
+- 2026-12-25 For T03: the engine's CRM page shows a link "Switch to Frappe CRM" at the bottom left. That app is AGPL and must not be installed, so hide the link.
+- 2026-12-25 The owner asked whether the repository can run on Vercel. It can't: the engine needs a database, two queue and cache servers, workers and a disk that run all the time. A test server is a matter for T02c.
+- 2026-12-25 `git push` from the cloud workspace works with `git config push.negotiate false`. Tags are refused there (403), so PROGRESS.md names the approved commits.
 
 ## Sessions
 

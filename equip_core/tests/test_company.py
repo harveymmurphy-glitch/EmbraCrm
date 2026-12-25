@@ -671,6 +671,10 @@ class TestCompany(UnitTestCase):
 			self.sign_in_and_save("Saved after the second restore"),
 			["Before the backup", "Saved after the first restore"],
 		)
+		self.assertTrue(self.known_in_a_copy)
+		for known in self.known_in_a_copy:
+			self.assertNotIn("DB_ROOT_PASSWORD", known)
+			self.assertNotIn("RESTIC_", known)
 		waiting = get_queue("short").job_ids
 		self.assertNotIn(job, waiting)
 		self.assertIn(job_of_another, waiting)
@@ -794,9 +798,5 @@ class TestCompany(UnitTestCase):
 		secrets.append(Path(os.environ["RESTIC_PASSWORD_FILE"]).read_text().strip())
 		self.assertTrue([line for line in self.arguments if "mariadb-dump" in line])
 		self.assertFalse([line for line in self.arguments if any(secret in line for secret in secrets)])
-		self.assertTrue(self.known_in_a_copy)
-		for known in self.known_in_a_copy:
-			self.assertNotIn("DB_ROOT_PASSWORD", known)
-			self.assertNotIn("RESTIC_", known)
 		if not os.environ.get("KEEP"):
 			inside("erase", site=frappe.local.site)

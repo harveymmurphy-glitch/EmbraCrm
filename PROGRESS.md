@@ -3,10 +3,10 @@
 ## RESUME HERE
 
 - Task: T02a (commands to create, back up, restore and prove one customer company), from the approved spec docs/tasks/T02a.md. Status: in audit. Done in it: code in equip_core/company.py and equip_core/commands.py, tests in equip_core/tests/test_company.py. T02b (schedule, outside monitoring, production recipe, runbook) comes after it.
-- Exact next action: take the behaviours that are new since audit round 4 away one at a time (a script outside the repository) to see that the tests notice, then run `dev/test_setup.sh`. After that T02a waits for the owner, because "something of the customer's acts in a copy" was found in three rounds (AGENTS.md section 7): see WAITING ON ME.
+- Exact next action: run `dev/test_setup.sh` on this commit. After that T02a waits for the owner's decision (see WAITING ON ME), because "something of the customer's acts in a copy" was found in three audit rounds (AGENTS.md section 7). Work on T03 meanwhile: write its spec in docs/tasks/T03.md.
 - Last approved tag: T01-approved (15d7041). Half-done since then: all of T02a.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh` (about 8 minutes, most of it the company commands); when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
-- Last test run: all app tests (8 company steps, 6 environment tests) passed on the commit that wrote this line, 2026-12-25. `dev/test.sh` as a whole last passed on ab9a357 (by two auditors), `dev/test_setup.sh` on 1a6a5b8.
+- Last test run: `dev/test.sh` on the commit that wrote this line, 2026-12-25: 11 hook cases, 8 company steps and 6 environment tests passed. In a check outside the repository 58 behaviours of company.py were taken away one at a time; every one is noticed now. `dev/test_setup.sh` last passed on 1a6a5b8.
 - Last audit: T02a round 4, four separate agents, 2026-12-25: lean code approved, spec, breaker and security rejected. Last approval: T01, separate agent, round 3, 2026-12-25.
 
 ## WAITING ON ME

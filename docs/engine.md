@@ -30,3 +30,19 @@ Frappe 16.68.0, ERPNext 16.64.1, India Compliance 16.13.0. Read on 2026-12-25. C
 - Web processes keep a company's settings for up to 60 seconds. A request refused by maintenance mode can leave its database connection open, and `DROP DATABASE` then waits for ever. End the connections first.
 - The tick "encrypt backups" in a company's System Settings changes what `new_backup` writes. `frappe/frappe/utils/backups.py`
 - `maintenance_mode` still lets people read, unless `allow_reads_during_maintenance` is 0.
+
+**What acts when a record is saved** (found by the auditors of T02a; needed again for T07, T09 and T10)
+
+- From `Document.run_method`: notifications, webhooks, server scripts (off in our set-up), automations (`Automation Flow`). From `doc_events["*"]` in `frappe/hooks.py`: AI triggers (`Flow Trigger`), assignment rules, workflow actions, milestones, and in ERPNext service level agreements.
+- While the engine migrates, webhooks, AI triggers and automations are silent. Notifications and assignment rules are not.
+- Which notifications and webhooks are on is kept in the cache without an end date. After a change by SQL call `frappe.clear_cache()`.
+- To write without setting anything off: `frappe.db.sql`, `frappe.db.bulk_insert`, `frappe.db.delete`, `frappe.db.set_single_value`. `frappe.db.set_default` does save a record.
+
+**More surprises**
+
+- `bench migrate` queues a job that visits every published page, the customer's own templates included, unless it gets `--skip-search-index`.
+- `frappe.db.table_exists` and `get_tables` answer from the cache unless they get `cached=False`. Loading a dump makes a lost `__Auth` again, and migrating makes some other lost tables again, empty and without a word. `frappe.db.updatedb(doctype)` makes one on purpose.
+- When a function called by `bench execute` fails, the last line is a `NameError`. The real error stands above it.
+- Installing and migrating start an AI helper process (`flow serve`) in the container they run in. `flow_server_manager` in `common_site_config.json` hands it to a process manager instead. Read `frappe/frappe/flow/daemon/lifecycle.py` before T02c and T10.
+- `rq` workers take Ctrl-C and SIGTERM for "stop after this job" and then end as if all went well.
+
