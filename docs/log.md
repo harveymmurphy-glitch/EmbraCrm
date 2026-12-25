@@ -33,6 +33,7 @@ Only add to this file. Decisions carry their reason. Each session adds up to thr
 - 2026-12-25 `git push` from the cloud workspace works with `git config push.negotiate false`. Tags are refused there (403), so PROGRESS.md names the approved commits.
 - 2026-12-25 T01, found while saving the repository on the owner's PC: Git for Windows gives every file Windows line ends, and then no script of ours starts. `.gitattributes` keeps Unix line ends everywhere, and dev/test_hook.sh checks it. In such a clone the link `.githooks/pre-merge-commit` is a plain text file, so make merges in WSL or in the cloud workspace.
 - 2026-12-25 The owner's copy: he wants every file in a folder on his PC and chose `C:\CRM-ERP`, a git clone of this repository. In a connected folder git can't delete its own lock files, so the update is made on a copy and written back, in the shell on his PC: `cp -a ~/mnt/CRM-ERP ~/work && cd ~/work && git pull --ff-only && cp -ru .git/objects ~/mnt/CRM-ERP/.git/ && cp -ru . ~/mnt/CRM-ERP/`. The pull stops when changes of his own are in the way; then ask him. Afterwards `GIT_OPTIONAL_LOCKS=0 git status` in the folder must be clean; it also shows files that the update should have removed.
+- 2026-12-25 The owner's decision about T02a: one last audit of the changes since round 4 only. T02a is approved unless it finds lost data, leaked data or a company that goes down; missing tests go on a list.
 
 ## Sessions
 
