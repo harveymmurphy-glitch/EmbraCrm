@@ -289,27 +289,25 @@ def run_in(folder, *command):
 
 def finish_jobs():
 	"""Runs what the engine queued while it built this company, before the name <site>_new goes away. The
-	queue library's own worker won't do, because it takes Ctrl-C for the end of its work."""
+	queue library's own worker won't do, because it goes on after a job has failed."""
 	queues = [get_queue(name) for name in get_queue_list()]
 	while jobs := [job for queue in queues for job in queue.jobs]:
 		for job in jobs:
 			job.perform()
 			job.delete()
-	for queue in queues:
-		queue.delete()
 
 
 def problems(folder):
-	found = []
 	tables = frappe.db.get_tables(cached=False)
-	for doctype in frappe.get_all("DocType", {"issingle": 0, "is_virtual": 0}, pluck="name"):
-		if f"tab{doctype}" not in tables:
-			found.append(f"The table of {doctype} is missing.")
+	doctypes = frappe.get_all("DocType", {"issingle": 0, "is_virtual": 0}, pluck="name")
+	needed = ["__Auth", *(f"tab{doctype}" for doctype in doctypes)]
+	found = [f"The table {name} is missing." for name in needed if name not in tables]
 	if "tabGL Entry" in tables:
 		difference = frappe.db.sql("select round(sum(debit) - sum(credit), 2) from `tabGL Entry`")[0][0]
 		if difference:
 			found.append(f"Debits and credits differ by {difference}.")
-	for row in frappe.db.sql("select * from `__Auth` where encrypted = 1", as_dict=True):
+	stored = "select * from `__Auth` where encrypted = 1"
+	for row in frappe.db.sql(stored, as_dict=True) if "__Auth" in tables else ():
 		try:
 			decrypt(row.password)
 		except frappe.ValidationError:

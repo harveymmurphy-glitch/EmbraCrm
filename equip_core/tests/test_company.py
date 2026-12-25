@@ -79,6 +79,21 @@ def copy_database():
 		return company.settings_of(f"{SITE}_new")["db_name"]
 
 
+def wait_for_copy(process, leftover=None):
+	while (database := copy_database()) in (None, leftover):
+		if process.poll() is not None:
+			raise AssertionError(finish(process).output)
+		time.sleep(0.2)
+	return database
+
+
+def queue_in_copy(database, function):
+	"""Adds a job to the ones that the engine queues while it builds a copy."""
+	queue = Queue(f"{database}:short", connection=get_redis_conn())
+	job = (f"{SITE}_new", f"{__name__}.{function}", None, function, {}, "Administrator")
+	queue.enqueue_call("frappe.utils.background_jobs.execute_job", args=job)
+
+
 def kill(process):
 	os.killpg(process.pid, signal.SIGKILL)
 	process.wait()
@@ -188,7 +203,8 @@ def read_records():
 
 
 def set_off_a_message():
-	"""Saves the record that "Tell everyone" watches. Returns how many messages the company tried to send."""
+	"""Saves the record that "Tell everyone" watches. Returns how many messages the company tried to send.
+	In a copy that must be none, and the engine must not remember that there was nobody to tell."""
 	frappe.get_single("Installed Applications").save()
 	return frappe.db.count("Error Log", {"reference_doctype": "Notification"})
 
@@ -489,7 +505,9 @@ class TestCompany(UnitTestCase):
 		os.mkdir(f"{SITE}_new")
 		Path(NEW).write_text('{"db_name": "_leftover", "db_user": "_leftover"}')
 		self.refused("old backups", *CREATE)
-		self.works("restore-company", SITE, "--snapshot", good)
+		process = start("restore-company", SITE, "--snapshot", good)
+		queue_in_copy(wait_for_copy(process, "_leftover"), "set_off_a_message")
+		self.assertEqual(finish(process).returncode, 0, process.output)
 		self.assertEqual(
 			inside("read_records"),
 			{
@@ -544,9 +562,7 @@ class TestCompany(UnitTestCase):
 
 		# Ctrl-C while the copy's queued jobs run, the last thing before the swap.
 		process = start("restore-company", SITE, "--replace")
-		wait_for(NEW, process)
-		copy_queue = Queue(f"{copy_database()}:short", connection=get_redis_conn())
-		copy_queue.enqueue(f"{__name__}.wait_for_release")
+		queue_in_copy(wait_for_copy(process), "wait_for_release")
 		wait_for("waiting", process)
 		for query in switched_on:
 			self.assertFalse(sql(query, folder=f"{SITE}_new"))
@@ -615,9 +631,7 @@ class TestCompany(UnitTestCase):
 		kill(process)
 		leftover = copy_database()
 		process = start("prove-restore", SITE)
-		while copy_database() in (None, leftover):
-			self.assertIsNone(process.poll())
-			time.sleep(0.2)
+		wait_for_copy(process, leftover)
 		self.works("backup-company", SITE)
 		self.assertIsNone(process.poll(), "the backup did not run during the proof")
 		frappe.cache.flushall()
@@ -654,7 +668,7 @@ class TestCompany(UnitTestCase):
 		done = finish(start("prove-restore", SITE))
 		self.assertNotEqual(done.returncode, 0)
 		damage = (
-			"table of Milestone",
+			"tabMilestone is missing",
 			"differ by 5",
 			"api_secret",
 			"note-0.txt is missing",
@@ -668,11 +682,12 @@ class TestCompany(UnitTestCase):
 		self.assertEqual(company.settings_of(SITE)["restore_proven_on"], "2000-01-01")
 
 		# Without tables that the checks read themselves, they still tell what is wrong.
-		for doctype in ("GL Entry", "File", "Webhook"):
-			sql(f"drop table `tab{doctype}`")
+		lost = ("tabGL Entry", "tabFile", "tabWebhook", "__Auth")
+		for table in lost:
+			sql(f"drop table `{table}`")
 		found = inside("look_for_damage")
-		for doctype in ("GL Entry", "File", "Webhook"):
-			self.assertIn(f"The table of {doctype} is missing.", found)
+		for table in lost:
+			self.assertIn(f"The table {table} is missing.", found)
 
 		# The folder is there but its database is gone.
 		sql(f"drop database `{company.settings_of(SITE)['db_name']}`", root=True)
