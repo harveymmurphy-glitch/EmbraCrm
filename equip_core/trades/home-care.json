@@ -1,0 +1,83 @@
+{
+	"words": {
+		"an organization": "a referral partner",
+		"organizations": "referral partners",
+		"organization": "referral partner",
+		"organisation": "referral partner",
+		"deals": "care requests",
+		"deal": "care request",
+		"leads": "website inquiries",
+		"lead": "website inquiry"
+	},
+	"texts": {
+		"Contacts": "People",
+		"Create Deal": "New care request",
+		"Choose Existing Contact": "We know the caller already",
+		"Deal Owner": "Coordinator",
+		"Deal Value": "Worth a month",
+		"Next Step": "Next step",
+		"Primary email": "Email",
+		"Primary mobile no": "Phone",
+		"Mobile No.": "Phone",
+		"Kanban settings": "Board settings"
+	},
+	"stages": [
+		{"deal_status": "New inquiry", "type": "Open", "color": "blue", "probability": 10},
+		{"deal_status": "Called back", "type": "Ongoing", "color": "gray", "probability": 30},
+		{"deal_status": "Home visit booked", "type": "Ongoing", "color": "orange", "probability": 50},
+		{"deal_status": "Care plan offered", "type": "Ongoing", "color": "amber", "probability": 75},
+		{"deal_status": "Care started", "type": "Won", "color": "green", "probability": 100},
+		{"deal_status": "Not a fit", "type": "Lost", "color": "red", "probability": 0}
+	],
+	"sources": ["Hospital or rehab", "Doctor", "Senior community", "Family or friend", "Website", "Advertisement", "Other"],
+	"lost_reasons": [
+		"Too expensive",
+		"No caregiver at that time",
+		"Outside our area",
+		"Moved to a facility",
+		"Chose another agency",
+		"No longer needed"
+	],
+	"fields": [
+		{
+			"fieldname": "care_for",
+			"label": "Who needs care",
+			"fieldtype": "Data",
+			"description": "Leave it empty if it is the caller"
+		},
+		{
+			"fieldname": "caller_is",
+			"label": "The caller is",
+			"fieldtype": "Select",
+			"options": "\nThe client\nDaughter or son\nSpouse or partner\nOther family\nFriend or neighbor\nCase manager"
+		},
+		{
+			"fieldname": "care_kind",
+			"label": "Kind of care",
+			"fieldtype": "Select",
+			"options": "\nCompanion care\nPersonal care\nAfter a hospital stay\nMemory care\nA break for the family\nLive-in care"
+		},
+		{"fieldname": "hours_a_week", "label": "Hours a week", "fieldtype": "Int", "non_negative": 1},
+		{"fieldname": "care_zip", "label": "ZIP code of the home", "fieldtype": "Data", "length": 10},
+		{"fieldname": "start_wanted", "label": "Start wanted", "fieldtype": "Date"},
+		{
+			"fieldname": "paid_by",
+			"label": "Who pays",
+			"fieldtype": "Select",
+			"options": "\nFamily\nLong-term care insurance\nMedicaid\nVeterans Affairs\nNot known yet"
+		},
+		{"fieldname": "referred_by", "label": "Referred by", "fieldtype": "Link", "options": "CRM Organization"}
+	],
+	"title": "care_for",
+	"card": ["care_kind", "referred_by", "next_step"],
+	"form": {
+		"Who is calling?": [["first_name", "mobile_no"], ["last_name", "email"]],
+		"Who needs care?": [["care_for", "caller_is", "care_zip"], ["care_kind", "hours_a_week", "start_wanted"]],
+		"What else?": [["source", "referred_by", "paid_by"], ["status", "next_step", "deal_owner"]]
+	},
+	"record": {
+		"Care": ["care_for", "caller_is", "care_kind", "hours_a_week", "start_wanted", "care_zip", "paid_by"],
+		"How they found us": ["source", "referred_by"],
+		"Next": ["next_step", "deal_value", "deal_owner"]
+	}
+}

@@ -31,13 +31,13 @@ from frappe.installer import _new_site, update_site_config
 from frappe.utils import now_datetime, nowdate
 from frappe.utils.background_jobs import get_queue, get_queue_list, get_redis_conn
 from frappe.utils.backups import new_backup
-from frappe.utils.doctor import purge_pending_jobs
+from frappe.utils.doctor import any_job_pending, purge_pending_jobs
 from frappe.utils.password import decrypt
 from frappe.utils.scheduler import enable_scheduler
 from packaging.version import Version
 from rq import Queue
 
-from equip_core import brand
+from equip_core import brand, customers
 
 # The tools that a customer buys, and the engine's names for them.
 APPS = {tool.lower(): app for app, tool in brand.TOOLS.items()}
@@ -61,9 +61,11 @@ def create(site, company_name, time_zone, tools):
 			raise ClickException(f"{site} has {len(store)} old backups. Restore it or choose another name.")
 		if store is None:
 			restic(site, "init", check=True)
+		# The name is kept, because the ERP needs it even if it comes later. The other is an address where nobody
+		# is: the CRM lets the server that stands there, by default its makers', into the company without asking.
+		kept = {"company_name": company_name, "mcp_gateway_url": "https://nobody.invalid"}
 		with workplace(site):
-			# The name is kept, because the ERP needs it even if it comes later.
-			build(site, {"company_name": company_name}, install_apps=[*map(APPS.get, tools), "equip_core"])
+			build(site, kept, install_apps=[*map(APPS.get, tools), "equip_core"])
 			set_up(company_name, time_zone, "erp" in tools)
 			set_region()
 			run_in(f"{site}_new", "execute", "equip_core.company.finish_jobs")
@@ -73,8 +75,9 @@ def create(site, company_name, time_zone, tools):
 
 
 def add_tool(site, tool):
-	"""Gives a company the tool that it lacks. Meanwhile it is closed, or work could be saved after the snapshot
-	that a restore would lose. No other backup may run either: it would show a company that is half made."""
+	"""Gives a company the tool that it lacks. That happens in a copy, which takes the company's place at the end.
+	Until then the company is closed, or the copy would lack what people save. Whatever fails, it opens again
+	as it was."""
 	with locked(site), locked(site, ".backup", wait=600):
 		if not os.path.exists(f"{site}/site_config.json"):
 			raise ClickException(f"There is no company {site}.")
@@ -83,64 +86,65 @@ def add_tool(site, tool):
 			echo(f"{site} has the {tool.upper()} already.")
 			return
 		settings = settings_of(site)
-		# While open.json is there, the next command opens the company again, even after a kill.
+		# As long as this file is there, the next command opens the company again, even if this one is killed.
 		write_settings(f"{site}/open.json", settings)
 		try:
 			write_settings(f"{site}/site_config.json", settings | closed(settings["db_name"]))
-			echo(f"{site} closes. It takes a minute until every web process knows.")
-			time.sleep(60)
-			take_snapshot(site)
-			[*_, last] = snapshots(site)
+			echo(f"{site} is closed for some minutes.")
+			wait_until_idle(site)
+			backup(site)
+			with workplace(site):
+				damage = rebuild(site, "latest", hold=False)
+				if damage:
+					raise ClickException("\n".join(["The company has a fault. Repair it first.", *damage]))
+				choices = customers_choices()
+				run_in(f"{site}_new", "install-app", APPS[tool])
+				connect(f"{site}_new")
+				for doctype, name, values in choices:
+					frappe.get_doc(doctype, name).update(values).save()
+				set_up(settings["company_name"], frappe.get_system_settings("time_zone"), tool == "erp")
+				run_in(f"{site}_new", "execute", "equip_core.company.finish_jobs")
+				publish(site)
 		except BaseException:
-			os.rename(f"{site}/open.json", f"{site}/site_config.json")
+			with suppress(FileNotFoundError):
+				os.rename(f"{site}/open.json", f"{site}/site_config.json")
 			raise
-		os.remove(f"{site}/open.json")
-		way_back = f"bench restore-company {site} --snapshot {last['short_id']} --replace"
-		echo(f"If this stops before the end, {site} stays closed. Then run: {way_back}")
-		run_in(site, "install-app", APPS[tool])
-		connect(site)
-		set_up(settings["company_name"], frappe.get_system_settings("time_zone"), tool == "erp")
-		run_in(site, "execute", "equip_core.company.finish_jobs")
-		write_settings(f"{site}/site_config.json", opened(site))
+	wait_until_served(site)
 	echo(f"{site} has the {tool.upper()} now.")
 
 
 def backup(site):
+	"""Takes one snapshot. The database goes first, so a file that is added meanwhile does no harm. One that
+	is deleted in these seconds will be reported as missing."""
 	with locked(site, ".backup"):
 		if not os.path.exists(f"{site}/site_config.json"):
 			raise ClickException(f"There is no company {site}.")
-		take_snapshot(site)
-
-
-def take_snapshot(site):
-	"""The database goes first, so a file that is added meanwhile does no harm. One that is deleted in these
-	seconds will be reported as missing."""
-	connect(site)
-	kept = {k: v for k, v in settings_of(site).items() if not k.startswith("db_")}
-	# Without the note nobody knows, so a restore will migrate.
-	labels = ",".join(map("=".join, kept.get("data_versions", {"frappe": "0"}).items()))
-	# restic encrypts. The engine would do it a second time if the company ticked that box.
-	frappe.local.system_settings = frappe.get_doc("System Settings").update({"encrypt_backup": 0})
-	folder = Path(site, "backup")
-	try:
-		# ignore_conf, or the engine leaves out the tables that a "backup" setting names.
-		packed = new_backup(
-			ignore_files=True, ignore_conf=True, force=True, backup_path=str(folder)
-		).backup_path_db
-		# Plain, because a compressed dump changes everywhere and would be stored in full each time.
-		with gzip.open(packed) as source, open(folder / "db.sql", "wb") as target:
-			shutil.copyfileobj(source, target)
-		(folder / "settings.json").write_text(json.dumps(kept))
-		paths = [
-			"backup/db.sql",
-			"backup/settings.json",
-			"public",
-			"private",
-			"--exclude=private/backups",
-		]
-		restic(site, "backup", *paths, "--host", site, "--tag", labels, cwd=site, check=True)
-	finally:
-		shutil.rmtree(folder, ignore_errors=True)
+		connect(site)
+		kept = {k: v for k, v in settings_of(site).items() if not k.startswith("db_")}
+		# Without the note nobody knows, so a restore will migrate.
+		labels = ",".join(map("=".join, kept.get("data_versions", {"frappe": "0"}).items()))
+		# restic encrypts. The engine would do it a second time if the company ticked that box.
+		frappe.local.system_settings = frappe.get_doc("System Settings").update({"encrypt_backup": 0})
+		folder = Path(site, "backup")
+		try:
+			# ignore_conf, or the engine leaves out the tables that a "backup" setting names.
+			packed = new_backup(
+				ignore_files=True, ignore_conf=True, force=True, backup_path=str(folder)
+			).backup_path_db
+			# Plain, because a compressed dump changes everywhere and would be stored in full each time.
+			with gzip.open(packed) as source, open(folder / "db.sql", "wb") as target:
+				shutil.copyfileobj(source, target)
+			(folder / "settings.json").write_text(json.dumps(kept))
+			paths = [
+				"backup/db.sql",
+				"backup/settings.json",
+				"public",
+				"private",
+				"--exclude=private/backups",
+			]
+			restic(site, "backup", *paths, "--host", site, "--tag", labels, cwd=site, check=True)
+		finally:
+			shutil.rmtree(folder, ignore_errors=True)
 
 
 def restore(site, snapshot, replace, accept_damage):
@@ -183,13 +187,17 @@ def uses_database(name: str) -> bool:
 def locked(site, kind="", wait=0):
 	if not NAME.fullmatch(site):
 		raise ClickException(f"{site} can't be a company name. Use a web address such as abc.example.com")
+	lock = FileLock(f"{site}{kind}.lock", is_singleton=True)
 	try:
-		lock = FileLock(f"{site}{kind}.lock").acquire(timeout=wait)
+		held = lock.acquire(timeout=wait)
 	except Timeout:
 		raise ClickException(f"Another command is working on {site}.") from None
-	with lock:
-		with suppress(FileNotFoundError):  # a kill in the last moment of publish() left it closed
-			os.rename(f"{site}/open.json", f"{site}/site_config.json")
+	with held:
+		# A kill in add_tool() or in the last moment of publish() left the company closed. If this command holds
+		# the lock already, it is closed on purpose.
+		if lock.lock_counter == 1:
+			with suppress(FileNotFoundError):
+				os.rename(f"{site}/open.json", f"{site}/site_config.json")
 		yield
 
 
@@ -278,17 +286,12 @@ def set_up(company_name, time_zone, books):
 	tools = sorted(set(APPS.values()) & set(frappe.get_installed_apps()))
 	# Always the same order, whichever came first, and ours last, so that it has the last word.
 	update_installed_apps_order([*tools, "frappe", "equip_core"])
-	brand.apply()
 	if "crm" in tools:
 		# Or the CRM asks the first administrator what is settled here, and fills the company with examples.
 		frappe.get_doc("FCRM Settings").update({"setup_completed": 1, "currency": "USD"}).save()
 	if len(tools) == 2:
-		# A won deal makes the customer, and a quote can start from a deal.
-		frappe.get_doc("CRM Settings").update({"enable_frappe_crm_data_synchronization": 1}).save()
-		won = frappe.db.get_value("CRM Deal Status", {"type": "Won"})
-		link = {"enabled": 1, "erpnext_company": company_name}
-		link |= {"create_customer_on_status_change": 1, "deal_status": won}
-		frappe.get_doc("ERPNext CRM Settings").update(link).save()
+		customers.connect(company_name)
+	brand.apply()
 	frappe.db.commit()
 	note_versions()
 
@@ -308,7 +311,7 @@ def set_region():
 	frappe.db.commit()
 
 
-def rebuild(site, snapshot):
+def rebuild(site, snapshot, hold=True):
 	"""Loads a snapshot into <site>_new, brings it up to the engine's version, returns what is wrong."""
 	folder = f"{site}_new"
 	found = [s for s in snapshots(site) or [] if snapshot in ("latest", s["short_id"], s["id"])]
@@ -333,7 +336,8 @@ def rebuild(site, snapshot):
 	build(site, json.loads(Path(folder, "backup/settings.json").read_text()), source_sql=dump)
 	shutil.rmtree(f"{folder}/backup")
 	damage = lost_tables(tables)
-	hold_emails()
+	if hold:
+		hold_emails()
 	if older:
 		switch_senders(1, -1)
 		run_in(folder, "migrate", "--skip-search-index")
@@ -378,6 +382,24 @@ def switch_senders(old, new):
 		frappe.db.sql(f"update `tab{sender}` set enabled = {new} where enabled = {old}")
 	frappe.db.commit()
 	frappe.clear_cache()  # the engine remembers which ones are on
+
+
+def wait_until_idle(site):
+	"""A web process remembers for a minute that the company was open, and a job knows nothing of closing."""
+	time.sleep(60)
+	for _ in range(600):
+		if not any_job_pending(site):
+			return
+		time.sleep(1)
+	raise ClickException(f"The background jobs of {site} don't come to an end. Try again later.")
+
+
+def customers_choices():
+	"""What the customer may have changed and ERPNext's installer sets back: how pages are printed, and which
+	roles a profile gives."""
+	names = [("Print Settings", "Print Settings")]
+	names += [("Role Profile", name) for name in frappe.get_all("Role Profile", pluck="name")]
+	return [(*name, frappe.get_doc(*name).as_dict(no_default_fields=True)) for name in names]
 
 
 def run_in(folder, *command):

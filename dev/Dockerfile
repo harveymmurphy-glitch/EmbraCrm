@@ -37,7 +37,9 @@ for f in apps.txt common_site_config.json; do mv "sites/$f" . && ln -s "../$f" "
 rm -rf ~/.cache
 SH
 COPY --from=docker.io/restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a /usr/bin/restic /usr/local/bin/restic
-# The volume for backups takes its owner from the first folder. The link lets the web server find our logos.
-RUN mkdir ~/backups && ln -s ~/bench/apps/equip_core/equip_core/public ~/bench/assets/equip_core
+# The volume for backups takes its owner from the first folder. The link lets the web server find our logos. The mode
+# for developers is off, as with customers: with it a web process remembers which tools a company had.
+RUN mkdir ~/backups && ln -s ~/bench/apps/equip_core/equip_core/public ~/bench/assets/equip_core && \
+  sed -i 's/"developer_mode": 1/"developer_mode": 0/' ~/bench/common_site_config.json
 WORKDIR /home/frappe/bench
 CMD ["bench", "start"]
