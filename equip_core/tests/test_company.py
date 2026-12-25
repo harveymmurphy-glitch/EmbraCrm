@@ -255,6 +255,9 @@ def read_settings():
 		"date": frappe.utils.formatdate("2026-12-25"),
 		"date on the screen": frappe.db.get_default("date_format"),
 		"unit": frappe.db.get_default("stock_uom"),
+		"jobs from the future": frappe.db.count(
+			"Scheduled Job Type", {"creation": (">", frappe.utils.now_datetime())}
+		),
 		"page": frappe.db.get_single_value("Print Settings", "pdf_page_size"),
 		"address": get_address_display(address | {"country": "United States"}),
 		"immutable ledger": frappe.db.get_single_value("Accounts Settings", "enable_immutable_ledger"),
@@ -459,6 +462,7 @@ class TestCompany(UnitTestCase):
 				"date": "12/25/2026",
 				"date on the screen": "mm/dd/yyyy",
 				"unit": "Unit",
+				"jobs from the future": 0,
 				"page": "Letter",
 				"address": "200 Congress Ave<br>\nAustin, TX 78701<br>\n",
 				"immutable ledger": 1,

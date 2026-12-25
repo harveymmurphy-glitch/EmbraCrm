@@ -27,7 +27,7 @@ from frappe.database.mariadb.setup_db import get_root_connection
 from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
 from frappe.geo.country_info import get_country_info
 from frappe.installer import _new_site, update_site_config
-from frappe.utils import nowdate
+from frappe.utils import now_datetime, nowdate
 from frappe.utils.background_jobs import get_queue, get_queue_list, get_redis_conn
 from frappe.utils.backups import new_backup
 from frappe.utils.doctor import purge_pending_jobs
@@ -223,6 +223,9 @@ def set_up(company_name, time_zone):
 		"Accounts Settings": {"enable_immutable_ledger": 1},
 	}.items():
 		frappe.get_doc(settings).update(values).save()
+	# Until now the engine counted in Indian time. So these jobs seem to come from the future, and none of them,
+	# not even the one that sends email, would run for half a day.
+	frappe.db.sql("update `tabScheduled Job Type` set creation = %s", now_datetime())
 	# The engine makes up three sales taxes for every company of the United States and puts one of them, 6%, on
 	# each new quote, whatever the state.
 	for kind in (

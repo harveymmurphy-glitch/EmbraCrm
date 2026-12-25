@@ -15,6 +15,7 @@ Frappe 16.68.0, ERPNext 16.64.1. Read on 2026-12-25. Check a line again after an
 - ERPNext has a checked US chart of accounts, a US address form, and `regional/united_states/setup.py`, which adds `exempt_from_sales_tax` to Customer, Quotation, Sales Order and Sales Invoice, `irs_1099` to Supplier, and the IRS 1099 report and form. Bank feeds come through Plaid (`erpnext_integrations`).
 - Every new company of the United States gets three invented sales taxes (4%, 6%, 6.25%), the 6% as the default for each new quote. `setup/setup_wizard/data/country_wise_tax.json`. `create-company` deletes them. A second company inside the same site would get them again (T48).
 - There is no link to a sales tax service: the TaxJar one was taken out in version 15. `patches/v15_0/delete_taxjar_doctypes.py`
+- Without a time zone the engine counts in Asia/Kolkata (`get_system_timezone` in `frappe/frappe/utils/data.py`). Everything installed before the zone is set carries Indian time stamps, and a scheduled job counts from its `creation`. `is_event_due` counts in local time, so on the night the clocks change it is an hour off.
 - Times show in 24 hours only (`time_format` of System Settings): no AM and PM (T03).
 - A setting written with `set_single_value` doesn't reach the screen's defaults; save the settings record instead.
 

@@ -12,11 +12,12 @@ The owner, 2026-12-25: "we need to make this program for US, not for India". Ris
 
 1. The time zone has no default: a wrong one would date every document and reminder wrong without a word. It must be one of the engine's time zones of the United States.
 2. No tax is made up. The engine gives every new US company three invented sales tax templates (4%, 6%, 6.25%) and puts 6% on each new quote, whatever the state. They are deleted. Which tax applies comes with T08, from US2.
-3. The engine's code stays untouched, as always.
+3. The engine counts in Indian time until a company's time zone is set. So its scheduled jobs would seem to come from the future, and nothing, not even email, would run in the first half day. Their time stamps are put right.
+4. The engine's code stays untouched, as always.
 
 **Acceptance tests**
 
-1. Create: country, currency, chart, year and time zone as above; a date shows as 12/25/2026, a page is Letter, a new item counts in "Unit"; a new quote has no tax; a US address prints as "Austin, TX 78701" without the country; the ledger is immutable.
+1. Create: country, currency, chart, year and time zone as above; a date shows as 12/25/2026, a page is Letter, a new item counts in "Unit"; no scheduled job comes from the future; a new quote has no tax; a US address prints as "Austin, TX 78701" without the country; the ledger is immutable.
 2. Refused before anything is made: no time zone, one outside the United States, one that doesn't exist.
 3. Work that the engine queues while it makes the company is finished before the company opens.
 4. `dev/setup.sh` from nothing, `dev/test_setup.sh` and `dev/test.sh` pass; `frappe`, `erpnext` and `equip_core` are the only apps; nothing of our own names India, GST, rupees or an Indian place any more, except the history in docs/.
