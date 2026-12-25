@@ -3,10 +3,10 @@
 ## RESUME HERE
 
 - Task: T01 (learn the framework; repository, tests, environments). Status: doing. Done in it: spec (docs/tasks/T01.md), pinned engine image, set-up script, commit hook, first tests pass.
-- Exact next action: rerun the clean-machine test (fresh clone, no image, no volumes, killed twice) after two fixes: REQUESTS_CA_BUNDLE in dev/Dockerfile, `down --remove-orphans` in dev/setup.sh.
+- Exact next action: independent audit of T01 (diff from the first commit), then fix the findings and tag T01-approved.
 - Last approved tag: none yet. Half-done since then: everything in T01.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
-- Last test run: `dev/test.sh`, 7 hook cases and 3 app tests passed, 2026-12-25.
+- Last test run: clean-machine test (fresh clone, no image, no volumes, set-up killed twice, third run finished) and `dev/test.sh`, 7 hook cases and 3 app tests passed, 2026-12-25.
 - Last audit: none yet.
 
 ## WAITING ON ME
