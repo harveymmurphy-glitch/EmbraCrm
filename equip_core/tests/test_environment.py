@@ -1,10 +1,13 @@
 import errno
+import inspect
+import re
 import socket
 from pathlib import Path
 
 import frappe
 import requests
 import socketio
+from frappe.model.document import Document
 from frappe.tests import IntegrationTestCase
 from frappe.utils.safe_exec import is_safe_exec_enabled
 
@@ -21,6 +24,13 @@ class TestEnvironment(IntegrationTestCase):
 
 	def test_server_scripts_are_off(self):
 		self.assertFalse(is_safe_exec_enabled())
+
+	def test_nothing_new_acts_on_a_saved_record(self):
+		"""If an engine update adds a way, a company that is being restored may have to switch it off too, see
+		SENDERS in company.py."""
+		ways = re.findall(r"^\t\t(?:self\.)?(run_\w+)\(", inspect.getsource(Document.run_method), re.M)
+		known = ["run_notifications", "run_webhooks", "run_server_script_for_doc_event", "run_automations"]
+		self.assertEqual(ways, known)
 
 	def test_operator_has_no_way_out(self):
 		"""A restored company can hold messages that the customer sends by itself. They must not leave here."""

@@ -35,6 +35,14 @@ Every finding is fixed. After the arrow: the step of `equip_core/tests/test_comp
 - Breaker 2: a disk that fills just before the swap took the live company down → 4.
 - Found by `dev/test_setup.sh`: `docker compose down -v` left the backups behind, so a developer who started from nothing could not set up again → `dev/test_setup.sh`.
 
-**Round 3, on b5bd32c.**
+**Round 3, on b5bd32c.** All four rejected. Each fault once, with who found it.
 
-- Lean 1: after a restore the company's own notifications stayed silent, because the engine's cache still said there were none → 3.
+- Lean 1, Security 2, Breaker 1: after a restore the company's own notifications could stay silent, because the engine's cache still said there were none → 3.
+- Spec 4, Security 1, Breaker 2: a fourth kind of sender, `Automation Flow`, was not switched off in a copy → 4, and `test_nothing_new_acts_on_a_saved_record`.
+- Security 3: the first record was saved before the senders were off → 4 (they are off before anything else now).
+- Security 4: a page written by the customer could hold up every restore of that company, and Ctrl-C didn't end it → 0, 3 and 4.
+- Spec 1: Ctrl-C in the middle of the swap could leave the live company locked → 4.
+- Spec 2: a lost table that our own checks read ended in a traceback, also with `--accept-damage` → 5.
+- Spec 3: no test noticed a restore that empties the queues of all companies, a wrong answer about the web server, or a plain dump left in a restored company → 3 and 4.
+- Breaker 3: Ctrl-C after the swap ended with a bare "Aborted!", although the company had been replaced, or was new and without a backup → 0 and 5.
+- Also taken from their remarks: a killed copy left its queued jobs behind → 1, 3 and 5; a kill in the last moment of the swap left the copy open under its working name, now it leaves the company closed and the next command opens it → 2; names of 74 to 80 letters failed after the whole build → 1; the label of an app that this engine lacks → 3.
