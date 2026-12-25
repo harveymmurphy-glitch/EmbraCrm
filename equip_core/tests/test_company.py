@@ -171,6 +171,12 @@ def read_records():
 	}
 
 
+def set_off_a_message():
+	"""Saves the record that "Tell everyone" watches. Returns how many messages the company tried to send."""
+	frappe.get_single("Installed Applications").save()
+	return frappe.db.count("Error Log", {"reference_doctype": "Notification"})
+
+
 def read_settings():
 	books = frappe.get_doc("Accounts Settings")
 	today = frappe.utils.nowdate()
@@ -436,6 +442,7 @@ class TestCompany(UnitTestCase):
 		)
 		self.assertIn(("Tell everyone",), sending)
 		self.assertEqual(sql(senders), sending)
+		self.assertEqual(inside("set_off_a_message"), 1)
 		self.sign_in_and_save("Saved after the first restore")
 		shutil.rmtree("broken.test.localhost")
 

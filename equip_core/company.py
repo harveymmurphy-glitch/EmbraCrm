@@ -245,6 +245,7 @@ def rebuild(site, snapshot):
 		frappe.db.sql(f"update `tab{sender}` set enabled = 1 where enabled = -1")
 	enable_scheduler()
 	frappe.db.commit()
+	frappe.clear_cache()  # it remembers that there is nothing to send
 	damage = problems(folder)
 	if files.returncode:
 		damage.append("Some files could not be fetched. restic names them above.")
