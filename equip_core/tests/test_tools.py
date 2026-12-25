@@ -487,6 +487,8 @@ class TestBrand(IntegrationTestCase):
 			frappe.db.set_single_value(*place, "/assets/erpnext/images/erpnext-logo.svg")
 		for link in self.links():
 			link.db_set("hidden", 0)
+		# A company that was made by hand has no language yet, and still must migrate.
+		frappe.db.set_single_value("System Settings", "language", None)
 		brand.apply()
 		for place in places:
 			self.assertEqual(frappe.db.get_single_value(*place), brand.LOGO)

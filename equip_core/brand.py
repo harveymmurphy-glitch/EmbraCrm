@@ -30,6 +30,7 @@ def apply():
 				(link.route or "").startswith("http") or link.get("name1") == "login_to_fc"
 			):
 				link.hidden = 1
+		doc.flags.ignore_mandatory = True  # what else is missing there is not our business
 		doc.save()
 
 
