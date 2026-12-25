@@ -52,6 +52,7 @@ Only add to this file. Decisions carry their reason. Each session adds up to thr
 - 2026-12-26 Found in that trial: its pages load a script from the maker's server even with usage reports off. A rule on our web server stops it (T02c). A deal can't be won until ERPNext's own switch for the link is on.
 - 2026-12-26 AGENTS.md section 2 changed on the owner's words of that day: buyers, markets, seller, prices, CRM first. The rule "Never AGPL" was left as it is.
 - 2026-12-26 Sources for part 7, all read that day: hhs.gov (cloud guidance, servers abroad, proposed security rule), medicaid.gov (visit verification), trade.gov (health data in the Emirates), zoho.com and odoo.com (prices), github.com/frappe/crm/security/advisories (stored copy of 27 October 2026). Law firms and trade press only where the part says so.
+- 2026-12-26 The owner: "Add Frappe CRM. Now make the CRM a separate tool and ERP as a separate tool so I can use only one when needed and combined both as required. Can we do that without complicating things? Also can we improve Frappe CRM to fit our healthcare industry with maximum user friendliness and data protection?" So AGENTS.md has the one exception to "Never AGPL". It stays unchanged code: improvements are data and our own app beside it.
 
 ## Sessions
 

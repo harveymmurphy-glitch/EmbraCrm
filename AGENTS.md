@@ -16,6 +16,7 @@ Mission: build the CRM and ERP in the attached blueprint, stage by stage, ready 
 - I work alone on a Claude Pro plan, so usage limits can cut you off without warning.
 - Git remote: https://github.com/harveymmurphy-glitch/EmbraCrm. I make it private once the AI's access is safe (2026-12-26).
 - Build stage 1 (CRM) first. The CRM must be ready before anything else, and the easiest and safest to use. Ready-made open-source CRMs may be used (2026-12-26).
+- The CRM and the ERP are separate tools: a customer gets one or both, and can add the other later, without complicating things (2026-12-26).
 - Seller: Embra Technologies from India, later registered in the United States and the Emirates. Prices: about 70% of what the market, such as Zoho and Odoo, charges for the same service (2026-12-26).
 
 # 3. Start or resume
@@ -53,7 +54,7 @@ Take the first option that meets the spec:
 2. Switch on or set up what the engine already has.
 3. Add it as data: custom field, workflow, notification, assignment rule, print format, report, dashboard, web form, webhook. Export it to the repository.
 4. Add a small hook: doc_events, extend_doctype_class, override_whitelisted_methods. Never edit the engine's files.
-5. Use a maintained library or app. On the server: MIT, BSD, Apache or GPLv3. In phone, browser and Windows programs we write: MIT, BSD or Apache only. Never AGPL.
+5. Use a maintained library or app. On the server: MIT, BSD, Apache or GPLv3. In phone, browser and Windows programs we write: MIT, BSD or Apache only. Never AGPL, with one exception: Frappe CRM, used unchanged (I allowed it on 2026-12-26).
 6. Write new code, as little as possible.
 
 Rules:

@@ -2,9 +2,9 @@
 
 ## RESUME HERE
 
-- Task: between two tasks. Approved so far: T01, T02a (commands to create, back up, restore and prove one customer company) and US1 (the system for the United States). T02b has an approved spec and nothing built. Since 2026-12-26 the CRM comes first, for warehouses and home care, in the United States and then the Emirates; the plan is docs/blueprint/7-crm-first.md, a draft that waits for the owner.
+- Task: T03, the CRM in the product. The owner said yes to Frappe CRM on 2026-12-26 and asked that CRM and ERP be separate tools which work alone or together, without complicating things, and that the CRM fit home care with the greatest ease of use and data protection (T07 and part of T04, right after T03). Approved so far: T01, T02a and US1. T02b has an approved spec and nothing built.
 - Tried on 2026-12-26 in a throw-away system: Frappe CRM 16.10.0 on our engine, turned into a warehouse and a home care CRM by data alone. How to do each step is in docs/engine.md, what it lacks in docs/blueprint/7-crm-first.md. Nothing of it is in this repository.
-- Exact next action: look under WAITING ON ME whether the owner has allowed Frappe CRM. If yes: write docs/tasks/T03.md (the CRM pinned in dev/engine.txt and dev/constraints.txt, installed by create-company, our brand on sign-in, CRM and quote pages, the outside calls off) and have it audited. If he hasn't answered: build T02b from docs/tasks/T02b.md, tests first, because every version of the plan needs it. If no: T03 with our own screens on ERPNext's Lead, Opportunity and Quotation.
+- Exact next action: write docs/tasks/T03.md: the CRM pinned in dev/engine.txt; create-company makes a company with the CRM, the ERP or both; a command adds the missing one later; our brand on every page; nothing loaded from outside servers. Have it audited, then build, tests first.
 - The owner's copy: he wants every file on his PC as well, in the git clone `C:\CRM-ERP`. Bring it up to date after every push, with the steps in docs/log.md under "The owner's copy". When the folder isn't connected to the session, ask him to press Pull there.
 - Last approved: T02a-approved and US1-approved, both on the commit "T02a and US1 approved" of 2026-12-26. Nothing is half-done since then; T02b has only its spec.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh` (about 8 minutes, most of it the company commands); when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
@@ -13,7 +13,6 @@
 
 ## WAITING ON ME
 
-- Since 2026-12-26, blocks T03: may the rule "Never AGPL" in AGENTS.md get one exception, Frappe CRM, used unchanged? Recommended: yes. Why and what it means: docs/blueprint/7-crm-first.md, "Which CRM".
 - Since 2026-12-26: his approval of the rest of docs/blueprint/7-crm-first.md and its decisions 2 to 4: size of the first customers, where the support team sits, a price floor.
 - For T09: an account with a texting company such as Twilio, and its registration with the American carriers. It replaces the WhatsApp Business account, which is no longer needed.
 - Since 2026-12-25: an API account for the product's AI, with a low spending limit (needed at T10).
@@ -38,7 +37,7 @@ Stage 1, CRM, in the order of docs/blueprint/7-crm-first.md. India's words in ta
 - US2 done: What takes India's place: docs/blueprint/6-united-states.md. The rest of it became part 7
 - T02 doing: New-customer set-up. T02a done: create, back up, restore and prove one company. T02b and T02c below
 - Step 1, something to show
-  - T03 blocked (the owner decides on the CRM's licence): the CRM in every new company, our brand on every page
+  - T03 doing: CRM and ERP as separate tools of one product, alone or together; our brand on every page
   - T07 todo: Leads and pipeline as two packs of data: warehouse, home care
 - Step 2, easy to use
   - T06 todo: Companies, contacts, duplicates, Excel import
