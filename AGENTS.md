@@ -10,12 +10,13 @@ Mission: build the CRM and ERP in the attached blueprint, stage by stage, ready 
 
 - Engine: Frappe 16 and ERPNext 16, plus Frappe HR 16 from stage 2 for expenses. Our own work is one separate Frappe app.
 - Internal app name: equip_core. The brand name is a setting, so I can choose it later.
-- Market: the United States, not India (changed by me on 2026-12-25). Where this prompt or the blueprint speaks of GST, HSN, TDS, Tally, WhatsApp, Hindi, rupees or Indian law, docs/blueprint/6-united-states.md says what takes its place.
-- First customers: equipment companies in the United States with 15 to 75 staff. The same core must also fit the blueprint's other target industries, so keep anything that differs by trade, such as survey checklists, as editable data.
-- The first trade isn't chosen yet. Ask me before you build the trade pack.
+- Market: the United States, not India (changed by me on 2026-12-25). Where this prompt or the blueprint speaks of GST, HSN, TDS, Tally, WhatsApp, Hindi, rupees or Indian law, docs/blueprint/6-united-states.md says what takes its place. The Emirates come second (2026-12-26).
+- First customers: big warehouses and home care centres, first in the United States, then in the Emirates (changed by me on 2026-12-26). The same core must also fit the blueprint's other target industries, so keep anything that differs by trade, such as survey checklists, as editable data.
+- The first two trades are warehouses and home care (2026-12-26). docs/blueprint/7-crm-first.md says how; I still have to approve it.
 - I work alone on a Claude Pro plan, so usage limits can cut you off without warning.
-- Private git remote: none yet. Ask me once.
-- Build stage 1 (CRM) first.
+- Git remote: https://github.com/harveymmurphy-glitch/EmbraCrm. I make it private once the AI's access is safe (2026-12-26).
+- Build stage 1 (CRM) first. The CRM must be ready before anything else, and the easiest and safest to use. Ready-made open-source CRMs may be used (2026-12-26).
+- Seller: Embra Technologies from India, later registered in the United States and the Emirates. Prices: about 70% of what the market, such as Zoho and Odoo, charges for the same service (2026-12-26).
 
 # 3. Start or resume
 
