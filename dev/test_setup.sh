@@ -43,8 +43,8 @@ curl -fsS -H "Host: dev.localhost" "http://127.0.0.1:$WEB_PORT/api/method/ping" 
 echo "ok: with the pin put right a run killed while making a company starts again, and the company answers"
 
 # The company is made again by hand, as a developer might, so set-up did not make it itself.
-compose exec -T bench bench drop-site dev.localhost --db-root-password dev --no-backup --force >"$log" 2>&1
-compose exec -T bench bench new-site dev.localhost --db-root-password dev --admin-password admin \
+compose exec -T bench bench drop-site dev.localhost --db-root-password dev-root-password --no-backup --force >"$log" 2>&1
+compose exec -T bench bench new-site dev.localhost --db-root-password dev-root-password --admin-password admin \
   --mariadb-user-host-login-scope=% --install-app equip_core >"$log" 2>&1 || fail "new-site by hand"
 company execute frappe.client.insert --kwargs '{"doc": {"doctype": "ToDo", "description": "kept"}}' >"$log" 2>&1
 "$copy/dev/setup.sh" >"$log" 2>&1 || fail "a second run"
@@ -60,10 +60,10 @@ open=$(compose ps -q | xargs docker inspect \
 echo "ok: ports are open on this computer only"
 
 if [ -s "${SSL_CERT_FILE:-}" ]; then
-  compose run --rm -T --no-deps -v "$SSL_CERT_FILE:/tmp/ca:ro" bench bash -euc '
-    cat /etc/ssl/certs/ca-certificates.crt env/lib/python*/site-packages/certifi/cacert.pem >/tmp/public
-    grep -vxFf /tmp/public /tmp/ca | grep -xE "[A-Za-z0-9+/=]{64}" >/tmp/own
-    found=$(grep -rlxFf /tmp/own / --exclude-dir={proc,sys,dev,tmp} 2>/dev/null || true)
+  compose run --rm -T --no-deps -v "$SSL_CERT_FILE:/dev/shm/ca:ro" bench bash -euc '
+    cat /etc/ssl/certs/ca-certificates.crt env/lib/python*/site-packages/certifi/cacert.pem >/dev/shm/public
+    grep -vxFf /dev/shm/public /dev/shm/ca | grep -xE "[A-Za-z0-9+/=]{64}" >/dev/shm/own
+    found=$(grep -rlxFf /dev/shm/own / --exclude-dir={proc,sys,dev} 2>/dev/null || true)
     echo "$found"; [ -z "$found" ]' >"$log" || fail "the proxy certificate is in the image"
   echo "ok: the proxy certificate is not in the image"
 fi

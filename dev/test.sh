@@ -6,4 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [ $# -gt 0 ] || dev/test_hook.sh
 docker compose -f dev/compose.yaml up -d --wait
-docker compose -f dev/compose.yaml run --rm -T bench bench --site test.localhost run-tests --app equip_core "$@"
+if docker compose -f dev/compose.yaml exec -T bench env | grep -E "^(DB_ROOT_PASSWORD|RESTIC_)"; then
+  echo "FAIL: the web and worker container holds the operator's secrets" >&2
+  exit 1
+fi
+docker compose -f dev/compose.yaml run --rm -T ops bench --site test.localhost run-tests --app equip_core "$@"

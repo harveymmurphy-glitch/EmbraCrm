@@ -13,3 +13,17 @@ You need git and Docker with 6 GB of memory. On Windows, work inside WSL 2.
     dev/lint.sh      run the linters
 
 Open http://dev.localhost:8000 and sign in as Administrator with the password admin.
+
+## Customer companies
+
+Every customer has a company of its own: one database, its own files, its own encrypted backup store. The operator works in the `ops` container, the only one with the database root password and the backup keys:
+
+    docker compose -f dev/compose.yaml run --rm ops bash
+
+    bench create-company abc.example.in --name "ABC Pumps Pvt Ltd" --gstin 27AABCD1234E1Z8
+    bench backup-company --all
+    bench restore-company abc.example.in              when it is lost
+    bench restore-company abc.example.in --replace    when it is there but wrong; the old one is kept in sites/replaced
+    bench prove-restore abc.example.in                checks the last backup without touching the company
+
+After a restore all email of that company waits: look at its Email Queue, delete what went out already, then press Resume Sending.

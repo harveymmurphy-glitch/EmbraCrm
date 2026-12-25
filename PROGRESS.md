@@ -2,12 +2,12 @@
 
 ## RESUME HERE
 
-- Task: T01 (learn the framework; repository, tests, environments). Status: doing. Done in it: spec (docs/tasks/T01.md), pinned engine image, set-up script, commit hook, first tests pass.
-- Exact next action: the T01 auditor checks round 3. If it approves, tag T01-approved, run the handover test, then bring T02a in from /tmp/t02a_tree (git remote-free clone, its tests pass).
-- Last approved tag: none yet. Half-done since then: everything in T01.
-- Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh`; when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
+- Task: T02a (commands to create, back up, restore and prove one customer company), from the approved spec docs/tasks/T02a.md. Status: doing. Done in it: code in equip_core/company.py and equip_core/commands.py, tests in equip_core/tests/test_company.py; all 5 steps of the test story passed in a separate copy. T02b (schedule, outside monitoring, production recipe, runbook) comes after it.
+- Exact next action: run dev/setup.sh, dev/test.sh and dev/test_setup.sh with T02a in this folder, then start its audit: four separate auditors (spec, breaker, security, lean code), because the risk is high.
+- Last approved tag: T01-approved (15d7041). Half-done since then: all of T02a.
+- Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh` (about 8 minutes, most of it the company commands); when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
 - Last test run: `dev/test_setup.sh`, 6 checks passed on 4a6ae49, and `dev/test.sh`, 11 hook cases and 4 app tests passed, 2026-12-25.
-- Last audit: T01 by a separate agent, rounds 1 and 2 rejected, all findings fixed; round 3 is running. The spec of T02a was approved in round 3. 2026-12-25.
+- Last audit: T01, separate agent, approved in round 3, 2026-12-25. The spec of T02a, separate agent, approved in round 3, 2026-12-25.
 
 ## WAITING ON ME
 
@@ -29,8 +29,8 @@
 
 Stage 1, CRM
 
-- T01 doing: Learn the framework; repository, tests, environments
-- T02 todo: New-customer set-up: one database each, backups, tested restore, monitoring
+- T01 done: Learn the framework; repository, tests, environments
+- T02 doing: New-customer set-up: one database each, backups, tested restore, monitoring
 - T03 todo: App shell and design system
 - T04 todo: Roles, two-step sign-in, support-access rules, secrets
 - T05 todo: Privacy: consent, export, erasure, supplier list

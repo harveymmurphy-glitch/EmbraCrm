@@ -16,19 +16,17 @@ compose() { docker compose -f dev/compose.yaml "$@"; }
 compose build bench
 git config core.hooksPath .githooks
 compose down --remove-orphans # also stops containers that a killed run left working
-for site in dev.localhost test.localhost; do
-  # A company is made only if it is missing or a killed run left it unfinished. Any other is kept.
-  compose run --rm -T bench bash -euc "
-    ln -sf ../apps.txt ../common_site_config.json sites/
-    if [ -e sites/$site ] && [ ! -e sites/$site.unfinished ]; then
+# create-company finishes or leaves nothing behind, so a company that exists is whole, and it is kept.
+compose run --rm -T ops bash -euc '
+  ln -sf ../apps.txt ../common_site_config.json sites/
+  for site in dev.localhost test.localhost; do
+    if [ -e sites/$site ]; then
       bench --site $site migrate
     else
-      touch sites/$site.unfinished
-      bench new-site $site --force --db-root-password dev --admin-password admin \
-        --mariadb-user-host-login-scope=% --install-app equip_core
-      rm sites/$site.unfinished
-    fi"
-done
-compose run --rm -T bench bench --site test.localhost set-config allow_tests 1
+      bench create-company $site --name "Demo Pumps Pvt Ltd"
+    fi
+    bench --site $site set-admin-password admin
+  done
+  bench --site test.localhost set-config allow_tests 1'
 compose up -d --wait
 echo "Ready: http://dev.localhost:${WEB_PORT:-8000}, user Administrator, password admin"

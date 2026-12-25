@@ -1,0 +1,339 @@
+"""One customer is one company: an engine site with its own database, files and backup store.
+
+commands.py calls these functions in the ops container, the only place that holds the database root
+password and the backup keys. They run in the engine's sites folder, so a company's name is its folder.
+"""
+
+import gzip
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import time
+from contextlib import contextmanager, suppress
+from importlib import import_module
+from pathlib import Path
+
+import frappe
+import requests
+from click import ClickException, echo
+from filelock import FileLock, Timeout
+from frappe.database import drop_user_and_database
+from frappe.database.mariadb.setup_db import get_root_connection
+from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
+from frappe.installer import _new_site, update_site_config
+from frappe.utils import get_sites, getdate, nowdate, strip_html
+from frappe.utils.background_jobs import get_queue, get_queue_list, get_redis_conn
+from frappe.utils.backups import new_backup
+from frappe.utils.doctor import purge_pending_jobs
+from frappe.utils.password import decrypt
+from frappe.utils.scheduler import enable_scheduler
+from india_compliance.gst_india.utils import validate_gstin
+from packaging.version import Version
+from rq import SimpleWorker
+
+NAME = re.compile(r"(?=.{1,80}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*")
+# With these settings nobody can save in a company, nothing is scheduled in it, and the jobs that the engine
+# queues for it wait in queues of its own, where only finish_jobs() finds them.
+CLOSED = ("maintenance_mode", "pause_scheduler", "bench_id")
+
+
+def create(site, company_name, gstin=None):
+	with locked(site):
+		if os.path.exists(site):
+			raise ClickException(f"{site} already exists.")
+		store = snapshots(site)
+		if store:
+			raise ClickException(f"{site} has {len(store)} old backups. Restore it or choose another name.")
+		frappe.init("")
+		try:
+			validate_gstin(gstin)
+		except frappe.ValidationError as error:
+			raise ClickException(strip_html(str(error))) from None
+		if store is None:
+			restic(site, "init", check=True)
+		with workplace(site):
+			build(site, {}, install_apps=["equip_core"])
+			set_up_for_india(company_name, gstin)
+			finish_jobs(f"{site}_new")
+			publish(site)
+	try:
+		backup(site)
+	except Exception as error:
+		message = f"{site} is ready, but its first backup failed. Run: bench backup-company {site}"
+		raise ClickException(message) from error
+
+
+def backup(site):
+	"""Takes one snapshot. The database goes first, so every file it mentions is in the snapshot."""
+	with locked(f"{site}.backup"):
+		connect(site)
+		apps = frappe.get_all("Installed Application", fields=["app_name", "app_version"])
+		labels = ",".join(f"{app.app_name}={app.app_version}" for app in apps)
+		kept = {k: v for k, v in settings_of(site).items() if not k.startswith("db_") and k not in CLOSED}
+		dump, settings = Path(site, "db.sql"), Path(site, "settings.json")
+		try:
+			packed = new_backup(ignore_files=True, ignore_conf=True, force=True).backup_path_db
+			# Plain, because a compressed dump changes everywhere and would be stored in full each time.
+			with gzip.open(packed) as source, dump.open("wb") as target:
+				shutil.copyfileobj(source, target)
+			os.remove(packed)
+			settings.write_text(json.dumps(kept))
+			paths = [dump.name, settings.name, "public", "private", "--exclude=private/backups"]
+			restic(site, "backup", *paths, "--host", site, "--tag", labels, cwd=site, check=True)
+		finally:
+			dump.unlink(missing_ok=True)
+			settings.unlink(missing_ok=True)
+
+
+def restore(site, snapshot="latest", replace=False, accept_damage=False):
+	with locked(site):
+		if os.path.exists(site) and not replace:
+			raise ClickException(f"{site} exists. Add --replace to put the backup in its place.")
+		with workplace(site):
+			damage = rebuild(site, snapshot)
+			for problem in damage:
+				echo(problem, err=True)
+			if damage and not accept_damage:
+				raise ClickException("The backup is damaged and nothing was changed. See --accept-damage.")
+			publish(site)
+		wait_until_served(site)
+
+
+def prove(site):
+	"""Rebuilds the last snapshot beside the live company, checks it and deletes it again."""
+	if not os.path.exists(site):
+		raise ClickException(f"{site} doesn't exist.")
+	with locked(site), workplace(site):
+		damage = rebuild(site, "latest")
+	if damage:
+		raise ClickException("\n".join(damage))
+	enter(site)
+	update_site_config("restore_proven_on", nowdate())
+
+
+def companies():
+	return [site for site in get_sites(".") if not site.endswith("_new")]
+
+
+@frappe.whitelist(allow_guest=True)
+def uses_database(name: str) -> bool:
+	"""Tells a restore whether this web process has noticed the company's new database."""
+	return secrets.compare_digest(name, frappe.conf.db_name)
+
+
+@contextmanager
+def locked(name, wait=0):
+	if not NAME.fullmatch(name):
+		raise ClickException(f"{name} can't be a company name. Use a web address such as abc.example.in")
+	try:
+		lock = FileLock(f"{name}.lock").acquire(timeout=wait)
+	except Timeout:
+		raise ClickException(f"Another command is working on {name}.") from None
+	with lock:
+		yield
+
+
+@contextmanager
+def workplace(site):
+	"""<site>_new exists only inside this block. Nobody can give a company such a name."""
+	discard(f"{site}_new")
+	try:
+		yield
+	finally:
+		discard(f"{site}_new")
+
+
+def discard(folder):
+	"""Deletes an unfinished company with its database, but never a database that another folder names."""
+	if os.path.exists(f"{folder}/site_config.json"):
+		database = settings_of(folder)["db_name"]
+		# Only these two places. Deeper down, a customer may have uploaded a file of that name.
+		configs = [*Path().glob("*/site_config.json"), *Path().glob("replaced/*/site_config.json")]
+		if [settings_of(config.parent).get("db_name") for config in configs].count(database) > 1:
+			raise ClickException(
+				f"{folder} names the database of another company. Look at it before going on."
+			)
+		database_root(folder)
+		drop_user_and_database(database, database)
+	if os.path.exists(folder):
+		shutil.rmtree(folder)
+
+
+def build(site, kept, **options):
+	"""Makes a closed company in <site>_new with a new database, empty or from a dump."""
+	folder, database = f"{site}_new", f"_{secrets.token_hex(8)}"
+	os.makedirs(folder, exist_ok=True)
+	own = {"db_name": database, "db_user": database, "db_password": secrets.token_urlsafe(24)}
+	closed = {"maintenance_mode": 1, "pause_scheduler": 1, "bench_id": database}
+	draft = Path(folder, "site_config.json.tmp")
+	draft.write_text(json.dumps(kept | own | closed | {"db_type": "mariadb"}))
+	draft.rename(f"{folder}/site_config.json")
+	enter(folder)
+	_new_site(
+		database,
+		folder,
+		db_root_password=os.environ["DB_ROOT_PASSWORD"],
+		admin_password=secrets.token_urlsafe(24),
+		mariadb_user_host_login_scope="%",
+		force=True,
+		**options,
+	)
+	connect(folder)
+
+
+def set_up_for_india(company_name, gstin):
+	today = getdate()
+	year = today.year if today.month >= 4 else today.year - 1
+	result = setup_complete(
+		{
+			"language": "English",
+			"country": "India",
+			"timezone": "Asia/Kolkata",
+			"currency": "INR",
+			"company_name": company_name,
+			"company_gstin": gstin,
+			"chart_of_accounts": "India - Chart of Accounts",
+			"fy_start_date": f"{year}-04-01",
+			"fy_end_date": f"{year + 1}-03-31",
+			"enable_audit_trail": 1,
+		}
+	)
+	if result["status"] != "ok":
+		raise ClickException(result["fail"])
+	frappe.db.set_single_value("Accounts Settings", "enable_immutable_ledger", 1)
+	frappe.db.commit()
+
+
+def rebuild(site, snapshot):
+	"""Loads a snapshot into <site>_new, brings it up to the engine's version, returns what is wrong."""
+	folder = f"{site}_new"
+	found = [s for s in snapshots(site) or [] if snapshot in ("latest", s["short_id"], s["id"])]
+	if not found:
+		raise ClickException(f"{site} has no such backup.")
+	engine = {app: import_module(app).__version__ for app in Path("apps.txt").read_text().split()}
+	for app, version in (label.split("=") for label in found[-1]["tags"]):
+		if Version(version) > Version(engine.get(app, "0")):
+			raise ClickException(f"The backup needs {app} {version}. This engine has {engine.get(app)}.")
+	restic(site, "restore", found[-1]["id"], "--target", folder, check=True)
+	kept = json.loads(Path(folder, "settings.json").read_text())
+	build(site, kept, source_sql=os.path.abspath(f"{folder}/db.sql"))
+	os.remove(f"{folder}/db.sql")
+	os.remove(f"{folder}/settings.json")
+	subprocess.run(["bench", "--site", folder, "migrate"], check=True)
+	finish_jobs(folder)
+	connect(folder)
+	enable_scheduler()
+	# Emails waiting in the backup may have gone out since. A person looks before sending resumes.
+	frappe.db.set_default("suspend_email_queue", 1)
+	frappe.db.commit()
+	return problems(folder)
+
+
+def finish_jobs(folder):
+	"""Runs what the engine queued while it built the company, before the name <site>_new goes away."""
+	enter(folder)
+	queues = [get_queue(name) for name in get_queue_list()]
+	SimpleWorker(queues, connection=get_redis_conn()).work(burst=True, logging_level="WARNING")
+	failed = [job for queue in queues for job in queue.failed_job_registry.get_job_ids()]
+	if failed:
+		raise ClickException(f"{len(failed)} jobs failed while the company was built. See its Error Log.")
+
+
+def problems(folder):
+	found = []
+	tables = frappe.db.get_tables(cached=False)
+	for doctype in frappe.get_all("DocType", {"issingle": 0, "is_virtual": 0}, pluck="name"):
+		if f"tab{doctype}" not in tables:
+			found.append(f"The table of {doctype} is missing.")
+	difference = frappe.db.sql("select round(sum(debit) - sum(credit), 2) from `tabGL Entry`")[0][0]
+	if difference:
+		found.append(f"Debits and credits differ by {difference}.")
+	for row in frappe.db.sql("select * from `__Auth` where encrypted = 1", as_dict=True):
+		try:
+			decrypt(row.password)
+		except frappe.ValidationError:
+			found.append(f"The stored {row.fieldname} of {row.doctype} {row.name} can't be read.")
+	for url in frappe.get_all("File", {"is_folder": 0, "file_url": ("like", "/%files/%")}, pluck="file_url"):
+		if not Path(folder, "public" if url.startswith("/files/") else "", url.lstrip("/")).exists():
+			found.append(f"The file {url} is missing.")
+	return found
+
+
+def publish(site):
+	"""The last step: the finished company takes its name, after the old one steps aside, and opens."""
+	with locked(f"{site}.backup", wait=600):
+		if os.path.exists(site):
+			retire(site)
+		os.rename(f"{site}_new", site)
+	enter(site)
+	for key in CLOSED:
+		update_site_config(key, "None")
+
+
+def retire(site):
+	"""Shuts the old company's database and moves its folder aside. Nothing is deleted."""
+	user = settings_of(site)["db_user"]
+	root = database_root(site)
+	root.sql(f"alter user if exists `{user}`@`%` account lock")
+	root.sql(f"kill user `{user}`")
+	purge_pending_jobs(site=site)
+	os.makedirs("replaced", exist_ok=True)
+	os.rename(site, f"replaced/{site}-{time.strftime('%Y%m%d-%H%M%S')}")
+
+
+def wait_until_served(site):
+	"""Web processes keep a company's settings for up to a minute."""
+	address = f"{os.environ['WEB_SERVER']}/api/method/equip_core.company.uses_database"
+	for _ in range(120):
+		with suppress(requests.RequestException):
+			answer = requests.get(
+				address, {"name": settings_of(site)["db_name"]}, headers={"Host": site}, timeout=10
+			)
+			if answer.ok and answer.json()["message"]:
+				return
+		time.sleep(1)
+	raise ClickException(f"{site} is restored, but the web server doesn't show it yet.")
+
+
+def snapshots(site):
+	"""The company's snapshots, oldest first. None when it has no store."""
+	try:
+		answer = restic(site, "snapshots", "--json", capture_output=True, timeout=30)
+	except subprocess.TimeoutExpired:  # restic itself would go on trying for a quarter of an hour
+		raise ClickException("The backup store doesn't answer.") from None
+	if answer.returncode == 10:
+		return None
+	if answer.returncode:
+		raise ClickException(f"The backup store can't be used: {answer.stderr.strip()}")
+	return json.loads(answer.stdout)
+
+
+def restic(site, *command, **options):
+	store = {"RESTIC_REPOSITORY": f"{os.environ['RESTIC_REPOSITORY']}/{site}"}
+	return subprocess.run(["restic", *command], env=os.environ | store, text=True, **options)
+
+
+def database_root(folder):
+	enter(folder)
+	frappe.flags.root_password = os.environ["DB_ROOT_PASSWORD"]
+	return get_root_connection()
+
+
+def enter(folder):
+	"""Makes this the company that the engine's functions work on. Without destroy() the engine would
+	silently stay in the last one."""
+	os.makedirs(f"{folder}/logs", exist_ok=True)  # the engine can't use a database without it
+	frappe.destroy()
+	frappe.init(folder)
+
+
+def connect(folder):
+	enter(folder)
+	frappe.connect()
+
+
+def settings_of(folder):
+	return json.loads(Path(folder, "site_config.json").read_text())
