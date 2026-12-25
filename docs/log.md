@@ -31,6 +31,7 @@ Only add to this file. Decisions carry their reason. Each session adds up to thr
 - 2026-12-25 For T03: the engine's CRM page shows a link "Switch to Frappe CRM" at the bottom left. That app is AGPL and must not be installed, so hide the link.
 - 2026-12-25 The owner asked whether the repository can run on Vercel. It can't: the engine needs a database, two queue and cache servers, workers and a disk that run all the time. A test server is a matter for T02c.
 - 2026-12-25 `git push` from the cloud workspace works with `git config push.negotiate false`. Tags are refused there (403), so PROGRESS.md names the approved commits.
+- 2026-12-25 T01, found while saving the repository on the owner's PC: Git for Windows gives every file Windows line ends, and then no script of ours starts. `.gitattributes` keeps Unix line ends everywhere, and dev/test_hook.sh checks it. In such a clone the link `.githooks/pre-merge-commit` is a plain text file, so make merges in WSL or in the cloud workspace.
 
 ## Sessions
 

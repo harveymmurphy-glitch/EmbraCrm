@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests the commit hook in a throw-away copy of this repository.
+# Tests the commit hook, and a clone made on Windows, in a throw-away copy of this repository.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 copy=$(mktemp -d)
@@ -45,3 +45,10 @@ try accepted "commit on a branch"
 git checkout -q "$main"
 if git merge -q -s ours -m merge side >/dev/null 2>&1; then echo "FAIL: a merge skipped the hook" >&2; exit 1; fi
 echo "ok: a merge with the next action unchanged: refused"
+
+git clone -q -c core.autocrlf=true . windows # the setting of Git for Windows
+if git -C windows ls-files --eol | grep w/crlf; then
+  echo "FAIL: in a clone made on Windows no script starts, because of Windows line ends" >&2
+  exit 1
+fi
+echo "ok: a clone made on Windows keeps Unix line ends"
