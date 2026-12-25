@@ -20,7 +20,7 @@ class TestEnvironment(IntegrationTestCase):
 		self.assertEqual(running, pinned)
 
 	def test_company_has_every_app(self):
-		self.assertEqual(frappe.get_installed_apps(), ["frappe", "erpnext", "equip_core"])
+		self.assertEqual(frappe.get_installed_apps(), ["frappe", "crm", "erpnext", "equip_core"])
 
 	def test_server_scripts_are_off(self):
 		self.assertFalse(is_safe_exec_enabled())

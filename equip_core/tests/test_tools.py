@@ -11,10 +11,11 @@ from urllib.parse import urlparse
 import frappe
 import requests
 from bs4 import BeautifulSoup
+from click import ClickException
 from frappe.boot import get_bootinfo
 from frappe.email.email_body import get_formatted_html
 from frappe.tests import IntegrationTestCase, UnitTestCase
-from frappe.utils.password import get_decrypted_password, set_encrypted_password
+from frappe.utils.password import get_decrypted_password
 
 from equip_core import brand, company
 from equip_core.tests import test_company
@@ -55,8 +56,8 @@ def hire():
 			"first_name": name,
 			"send_welcome_email": 0,
 		}
-		frappe.get_doc(user | {"roles": [{"role": role}], "new_password": PASSWORD}).insert()
-	set_encrypted_password("User", "ann@example.com", "kept-secret", "api_secret")
+		user |= {"roles": [{"role": role}], "new_password": PASSWORD, "api_secret": "kept-secret"}
+		frappe.get_doc(user).insert()
 
 
 def look():
@@ -186,13 +187,20 @@ def books():
 
 
 def firms():
-	people = frappe.get_all("Contact", fields=["first_name", "company_name"], order_by="first_name")
+	linked = [["Dynamic Link", "link_doctype", "=", "Customer"]]
+	people = frappe.get_all("Contact", linked, ["first_name", "company_name"], order_by="first_name")
 	return [frappe.get_all("CRM Organization", pluck="name"), [[*person.values()] for person in people]]
 
 
 def add_at_once(site, tool):
+	"""Doesn't wait until everybody has noticed that the company is closed. Nobody works in it here."""
 	with patch.object(company, "wait_until_idle"):
 		company.add_tool(site, tool)
+
+
+def add_in_vain(site, tool):
+	with patch.object(company, "run_in", side_effect=ClickException("in vain")):
+		add_at_once(site, tool)
 
 
 class TestTools(UnitTestCase):
@@ -213,10 +221,9 @@ class TestTools(UnitTestCase):
 			time.sleep(1)
 		self.fail(f"{site} doesn't answer {status}")
 
-	def adds_at_once(self, site, tool):
-		"""Doesn't wait until everybody has noticed that the company is closed. Nobody works in it here."""
+	def runs(self, function, site, tool):
 		arguments = ("--args", f"['{site}', '{tool}']")
-		return start("--site", frappe.local.site, "execute", f"{__name__}.add_at_once", *arguments)
+		return start("--site", frappe.local.site, "execute", f"{__name__}.{function}", *arguments)
 
 	def test_1_the_crm_alone(self):
 		for tools, reason in (((), "Missing option '--tool'"), (("--tool", "wms"), "'wms' is not one of")):
@@ -293,33 +300,48 @@ class TestTools(UnitTestCase):
 			browser, "frappe.client.set_value", **deal, fieldname="next_step", value="Send the first invoice"
 		)
 
-	def test_2_a_kill_changes_nothing(self):
+	def test_2_a_failure_or_a_kill_changes_nothing(self):
 		settings, kept = company.settings_of(CARE), inside("records", CARE, __name__)
 		self.assertEqual([len(kept["deals"]), kept["ann"]], [5, ["Sales User"]])
-		for slowly, sign_of_life in ((True, f"{CARE}/open.json"), (False, f"{CARE}_new/crm_search.db")):
-			process = start("add-tool", CARE, "erp") if slowly else self.adds_at_once(CARE, "erp")
-			test_company.wait_for(sign_of_life, process)
-			if not slowly:
-				while not test_company.sql("show tables like 'tabGL Entry'", folder=f"{CARE}_new"):
-					self.assertIsNone(process.poll(), process.poll() is not None and finish(process).output)
-					time.sleep(0.5)
-			kill(process)
-			self.assertEqual(company.settings_of(CARE)["maintenance_mode"], 1)
-			self.works("backup-company", CARE)  # as every night
-			self.assertEqual(company.settings_of(CARE), settings)
-			self.assertEqual(inside("records", CARE, __name__), kept)
+		process = finish(self.runs("add_in_vain", CARE, "erp"))
+		self.assertIn("in vain", process.output)
+		self.assertEqual(company.settings_of(CARE), settings)
+		self.assertFalse([*Path().glob("*_new/"), *Path(CARE).glob("open.json")])
+
+		process = start("add-tool", CARE, "erp")
+		test_company.wait_for(f"{CARE}/open.json", process)
+		self.kill_and_go_on(process)
+		self.assertEqual(company.settings_of(CARE), settings)
+
+		process = self.runs("add_at_once", CARE, "erp")
+		test_company.wait_for(f"{CARE}_new/site_config.json", process)
+		tables = (
+			"select 1 from information_schema.tables where table_name = 'tabGL Entry' and table_schema = '{}'"
+		)
+		tables = tables.format(company.settings_of(f"{CARE}_new")["db_name"])
+		while not test_company.sql(tables, folder=CARE, root=True):
+			self.assertIsNone(process.poll())
+			time.sleep(0.5)
+		self.kill_and_go_on(process)
+		self.assertEqual(company.settings_of(CARE), settings)
+		self.assertEqual(inside("records", CARE, __name__), kept)
 		self.shows(CARE, 200)
+
+	def kill_and_go_on(self, process):
+		kill(process)
+		self.assertEqual(company.settings_of(CARE)["maintenance_mode"], 1)
+		self.works("backup-company", CARE)  # as every night
 
 	def test_3_the_erp_is_added(self):
 		kept = inside("records", CARE, __name__)
 		inside("start_a_long_job", CARE, __name__)
 		while not os.path.exists("waiting"):
 			time.sleep(0.5)
+		snapshots = company.snapshots(CARE)
 		process = start("add-tool", CARE, "erp")
 		self.shows(CARE, 503)
 		time.sleep(65)
-		self.assertFalse(os.path.exists(f"{CARE}/backup"), "the snapshot didn't wait for the job")
-		self.assertIsNone(process.poll())
+		self.assertEqual(company.snapshots(CARE), snapshots, "it didn't wait for the job")
 		Path("release").touch()
 		self.assertEqual(finish(process).returncode, 0, process.output[-2000:])
 		self.shows(CARE, 200)
@@ -382,7 +404,7 @@ class TestTools(UnitTestCase):
 		inside("keep_books", STORE, __name__)
 		kept = inside("books", STORE, __name__)
 		self.assertEqual([len(kept["ledger"]), kept["taxes"]], [2, ["Austin"]])
-		process = finish(self.adds_at_once(STORE, "crm"))
+		process = finish(self.runs("add_at_once", STORE, "crm"))
 		self.assertEqual(process.returncode, 0, process.output[-2000:])
 		self.assertEqual(inside("look", STORE, __name__)["apps"], ["frappe", "crm", "erpnext", "equip_core"])
 		self.assertEqual(inside("books", STORE, __name__), kept)
@@ -459,10 +481,12 @@ class TestBrand(IntegrationTestCase):
 	def test_a_form_may_be_shown_on_the_customers_website(self):
 		"""Both kinds: the CRM's and the engine's."""
 		form = {"doctype": "Web Form", "module": "FCRM", "published": 1, "crm_published": 1}
-		form |= {"title": "Ask us", "allowed_embedding_domains": "https://clinic.example.com"}
+		form |= {"allowed_embedding_domains": "https://clinic.example.com"}
 		field = {"fieldname": "first_name", "fieldtype": "Data", "label": "Your name", "reqd": 1}
 		forms = [
-			frappe.get_doc(form | {"doc_type": kind, "route": route, "web_form_fields": [field]}).insert()
+			frappe.get_doc(
+				form | {"doc_type": kind, "title": route, "route": route, "web_form_fields": [field]}
+			).insert()
 			for kind, route in (("CRM Lead", "ask-for-care"), ("Contact", "write-to-us"))
 		]
 		frappe.db.commit()
