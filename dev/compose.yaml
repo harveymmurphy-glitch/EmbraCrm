@@ -7,8 +7,9 @@ services:
     environment: {MARIADB_ROOT_PASSWORD: dev}
     healthcheck: {test: [CMD, healthcheck.sh, --connect, --innodb_initialized], interval: 2s, retries: 60}
     volumes: [db:/var/lib/mysql]
+  # Valkey, because Redis itself is no longer under a licence that AGENTS.md allows.
   redis-cache: &redis
-    image: docker.io/redis:8.6.10-alpine@sha256:5624857f9a20b7d187dcf8d14b2aa7a5e4bf853ffb8658ceb83b6dfa74d6ab22
+    image: docker.io/valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
   redis-queue: *redis
   bench:
     image: equip_core_dev
@@ -23,7 +24,7 @@ services:
       db: {condition: service_healthy}
       redis-cache: {condition: service_started}
       redis-queue: {condition: service_started}
-    ports: ["127.0.0.1:8000:8000", "127.0.0.1:9000:9000"]
+    ports: ["127.0.0.1:${WEB_PORT:-8000}:8000", "127.0.0.1:${LIVE_PORT:-9000}:9000"]
     healthcheck: {test: [CMD, curl, -fsH, "Host: dev.localhost", "http://localhost:8000/api/method/ping"], interval: 3s, retries: 60}
     volumes: ["sites:/home/frappe/bench/sites", "..:/home/frappe/bench/apps/equip_core"]
 volumes: {db: , sites: }

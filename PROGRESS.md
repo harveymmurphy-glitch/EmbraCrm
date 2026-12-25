@@ -3,7 +3,7 @@
 ## RESUME HERE
 
 - Task: T01 (learn the framework; repository, tests, environments). Status: doing. Done in it: spec (docs/tasks/T01.md), pinned engine image, set-up script, commit hook, first tests pass.
-- Exact next action: fix what the independent T01 audit finds and tag T01-approved. Then build T02a from its approved spec, docs/tasks/T02a.md, tests first.
+- Exact next action: T01 audit round 1 found five faults; they are fixed. Run dev/setup.sh, dev/test.sh and dev/test_setup.sh, then ask the same auditor for round 2.
 - Last approved tag: none yet. Half-done since then: everything in T01.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
 - Last test run: clean-machine test (fresh clone, no image, no volumes, set-up killed twice, third run finished) and `dev/test.sh`, 7 hook cases and 3 app tests passed, 2026-12-25.

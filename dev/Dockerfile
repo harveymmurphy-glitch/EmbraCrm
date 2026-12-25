@@ -31,7 +31,7 @@ bench setup requirements --dev equip_core
 bench set-config -g db_host db
 bench set-config -g redis_cache redis://redis-cache:6379
 bench set-config -g redis_queue redis://redis-queue:6379
-bench set-config -g redis_socketio redis://redis-queue:6379
+bench set-config -g webserver_host localhost
 sed -i '/^watch:/d' Procfile
 for f in apps.txt common_site_config.json; do mv "sites/$f" . && ln -s "../$f" "sites/$f"; done
 rm -rf ~/.cache

@@ -5,7 +5,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 # The "Exact next action" item of PROGRESS.md in a commit, or in the staged files when no commit is given.
 next_action() {
-  git show "${1:-}:PROGRESS.md" 2>/dev/null | awk '/^- /{on=/^- Exact next action:/} on' || true
+  git show "${1:-}:PROGRESS.md" 2>/dev/null | awk '/^- /{on=sub(/^- Exact next action:[ \t\r]*/, "")} on' || true
 }
 if [ -z "$(next_action)" ] || [ "$(next_action)" = "$(next_action HEAD)" ]; then
   echo 'Commit refused: update "Exact next action" in PROGRESS.md and stage it.' >&2

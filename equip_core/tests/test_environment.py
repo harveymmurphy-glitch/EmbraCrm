@@ -1,6 +1,8 @@
 from pathlib import Path
 
 import frappe
+import requests
+import socketio
 from frappe.tests import IntegrationTestCase
 from frappe.utils.safe_exec import is_safe_exec_enabled
 
@@ -17,3 +19,13 @@ class TestEnvironment(IntegrationTestCase):
 
 	def test_server_scripts_are_off(self):
 		self.assertFalse(is_safe_exec_enabled())
+
+	def test_live_updates_reach_a_signed_in_user(self):
+		site = frappe.local.site
+		login = {"usr": "Administrator", "pwd": "admin"}
+		answer = requests.post("http://bench:8000/api/method/login", login, headers={"Host": site})
+		browser = {"Host": site, "Origin": f"http://{site}", "Cookie": f"sid={answer.cookies['sid']}"}
+		with socketio.SimpleClient() as client:
+			client.connect("http://bench:9000", headers=browser, namespace=f"/{site}")
+			frappe.publish_realtime("equip_core_test", {"arrived": 1}, user="Administrator")
+			self.assertEqual(client.receive(timeout=5), ["equip_core_test", {"arrived": 1}])

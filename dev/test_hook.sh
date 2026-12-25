@@ -22,12 +22,16 @@ git add -A
 try accepted "first commit"
 echo >> README.md; git add README.md
 try refused "next action unchanged"
-next two
+next ""; git add -A
+try refused "next action left blank"
+next two; git reset -q PROGRESS.md
 try refused "next action changed but not staged"
-echo "import os, sys; x=1" > equip_core/bad.py; git add -A
-try refused "a Python file that fails the linter"
+echo "print(undefined_name)" > equip_core/bad.py; git add -A
+try refused "a Python file with a fault"
+echo "x=1" > equip_core/bad.py; git add -A
+try refused "a Python file in the wrong format"
 git rm -qf equip_core/bad.py; echo "echo \$undefined" > dev/bad.sh; git add -A
-try refused "a shell script that fails the linter"
+try refused "a shell script with a fault"
 git rm -qf dev/bad.sh; git add -A
 try accepted "good commit"
 git rm -q PROGRESS.md

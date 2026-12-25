@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Tests dev/setup.sh on the last commit, in a throw-away copy with its own containers, volumes and ports.
+# It never touches the development system. Run it when anything in dev/ changes. It takes 10 to 20 minutes.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export COMPOSE_PROJECT_NAME=equip_core_check WEB_PORT=8010 LIVE_PORT=9010
+copy=$(mktemp -d)
+log=$copy.log
+compose() { docker compose -f "$copy/dev/compose.yaml" "$@"; }
+trap 'compose down -v --remove-orphans >/dev/null 2>&1 || true; rm -rf "$copy" "$log"' EXIT
+fail() { echo "FAIL: $1" >&2; tail -20 "$log" >&2; exit 1; }
+company() { compose exec -T bench bench --site dev.localhost "$@"; }
+
+git clone -q . "$copy"
+compose down -v --remove-orphans >"$log" 2>&1
+
+cp "$copy/dev/engine.txt" "$copy.pins"
+sed "s/^\(frappe [^ ]* \)...../\100000/" "$copy.pins" >"$copy/dev/engine.txt"
+if "$copy/dev/setup.sh" >"$log" 2>&1; then fail "a wrong pin was accepted"; fi
+grep -q "frappe v.* is not commit 00000" "$log" || fail "the message about a wrong pin"
+mv "$copy.pins" "$copy/dev/engine.txt"
+echo "ok: a wrong pin stops the build and names the app"
+
+set -m # gives the background run a process group of its own, so that all of it can be killed
+"$copy/dev/setup.sh" >"$log" 2>&1 &
+run=$!
+until grep -q "Installing erpnext\.\.\." "$log" || ! kill -0 $run 2>/dev/null; do sleep 1; done
+kill -9 -- -$run
+set +m
+"$copy/dev/setup.sh" >"$log" 2>&1 || fail "the run after a killed one"
+echo "ok: the pin put right and a killed run started again both work"
+
+# The company is made again by hand, as a developer might, so set-up did not make it itself.
+compose exec -T bench bench drop-site dev.localhost --db-root-password dev --no-backup --force >"$log" 2>&1
+compose exec -T bench bench new-site dev.localhost --db-root-password dev --admin-password admin \
+  --mariadb-user-host-login-scope=% --install-app equip_core >"$log" 2>&1 || fail "new-site by hand"
+company execute frappe.client.insert --kwargs '{"doc": {"doctype": "ToDo", "description": "kept"}}' >"$log" 2>&1
+"$copy/dev/setup.sh" >"$log" 2>&1 || fail "a second run"
+[ "$(company execute frappe.client.get_count --kwargs '{"doctype": "ToDo"}')" = 1 ] || fail "a record was lost"
+echo "ok: a second run keeps every company and its records"
+
+[ -z "$(git -C "$copy" status --porcelain)" ] || fail "set-up left files in the repository"
+echo "ok: no engine file reaches the repository"
+
+open=$(compose ps -q | xargs docker inspect \
+  --format '{{range .NetworkSettings.Ports}}{{range .}}{{.HostIp}} {{end}}{{end}}' | tr -s ' ' '\n' | sort -u | xargs)
+[ "$open" = 127.0.0.1 ] || fail "ports are open on: $open"
+echo "ok: ports are open on this computer only"
+
+if [ -s "${SSL_CERT_FILE:-}" ]; then
+  compose run --rm -T --no-deps -v "$SSL_CERT_FILE:/tmp/ca:ro" bench bash -euc '
+    grep -vxFf /etc/ssl/certs/ca-certificates.crt /tmp/ca >/tmp/own
+    ! find / -xdev -type f -size +0 \( -name "*.pem" -o -name "*.crt" -o -name "*.0" -o -name ".*rc" -o -name "*.conf" \) \
+      -print0 2>/dev/null | xargs -0 grep -lxFf /tmp/own' >"$log" 2>&1 || fail "the proxy certificate is in the image"
+  echo "ok: the proxy certificate is not in the image"
+fi
