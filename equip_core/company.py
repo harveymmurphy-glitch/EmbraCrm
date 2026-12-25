@@ -49,7 +49,7 @@ def create(site, company_name, gstin=None):
 			raise ClickException(f"{site} has {len(store)} old backups. Restore it or choose another name.")
 		enter("")
 		try:
-			validate_gstin(gstin)
+			gstin = validate_gstin(gstin)
 		except frappe.ValidationError as error:
 			raise ClickException(strip_html(str(error))) from None
 		if store is None:

@@ -3,10 +3,10 @@
 ## RESUME HERE
 
 - Task: T02a (commands to create, back up, restore and prove one customer company), from the approved spec docs/tasks/T02a.md. Status: in audit. Done in it: code in equip_core/company.py and equip_core/commands.py, tests in equip_core/tests/test_company.py. T02b (schedule, outside monitoring, production recipe, runbook) comes after it.
-- Exact next action: run audit round 2 of T02a with fresh auditors (spec, breaker, security, lean code), who first check that the findings of round 1 (docs/log.md) are gone. Fix and repeat until all approve, run `dev/test_setup.sh`, tag T02a-approved, then write the spec of T02b.
+- Exact next action: collect the reports of audit round 2 of T02a (four fresh auditors: spec, breaker, security, lean code; findings of round 1 are in docs/log.md). Fix and repeat until all approve, run `dev/test_setup.sh`, tag T02a-approved, then write the spec of T02b.
 - Last approved tag: T01-approved (15d7041). Half-done since then: all of T02a.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh` (about 8 minutes, most of it the company commands); when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
-- Last test run: T02a at ca86762, `dev/setup.sh` from nothing and `dev/test.sh`: 11 hook cases, 5 company steps and 4 environment tests passed, 2026-12-25. `dev/test_setup.sh` last passed on 4a6ae49 (T01).
+- Last test run: `dev/test.sh` on the commit that wrote this line: 11 hook cases, 6 company steps and 4 environment tests passed, 2026-12-25. `dev/test_setup.sh` last passed on 1752734.
 - Last audit: T01, separate agent, approved in round 3, 2026-12-25. The spec of T02a, separate agent, approved in round 3, 2026-12-25.
 
 ## WAITING ON ME

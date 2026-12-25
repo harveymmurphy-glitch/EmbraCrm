@@ -20,3 +20,13 @@ Frappe 16.68.0, ERPNext 16.64.1, India Compliance 16.13.0. Read on 2026-12-25. C
 - Flow: AI agents inside Frappe (`Flow Provider`, `Flow Model`, `Flow Agent`, `Flow Run`, `Flow Trigger`). It does nothing until a System Manager enters a provider key. Its assistant can change records by itself, which breaks our AI rules, so no customer role may hold System Manager or Flow User. T10 must read it before writing any AI code.
 - The rail at the left of the screen is the `Dock`; an app that extends another uses `mount_on` instead of its own app tile.
 - Tests: `from frappe.tests import IntegrationTestCase, UnitTestCase`.
+
+**Surprises met while building T02a**
+
+- `frappe.init()` does nothing when a company is already open in the process. Call `frappe.destroy()` first, or you work on the wrong one.
+- `setup_complete` answers "ok" also when the legal name is empty or was changed on the way, and then the company has no books.
+- Work that the engine queues while it builds a company carries the name of that moment and fails after a rename. `bench_id` in `site_config.json` gives a company queues of its own.
+- A dump is loaded through `sed`, which drops every line that ends a view's `SQL SECURITY DEFINER */`, a customer's record with these words included. `frappe/frappe/database/db_manager.py`
+- Web processes keep a company's settings for up to 60 seconds. A request refused by maintenance mode can leave its database connection open, and `DROP DATABASE` then waits for ever. End the connections first.
+- The tick "encrypt backups" in a company's System Settings changes what `new_backup` writes. `frappe/frappe/utils/backups.py`
+- `maintenance_mode` still lets people read, unless `allow_reads_during_maintenance` is 0.

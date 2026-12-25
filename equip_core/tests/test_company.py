@@ -26,7 +26,7 @@ SITE = "pumps.test.localhost"
 NEW = f"{SITE}_new/site_config.json"
 # The worker imports this file too, and there the operator's secrets are missing on purpose.
 ROOT_PASSWORD = os.environ.get("DB_ROOT_PASSWORD")
-CREATE = ("create-company", SITE, "--name", "Test Pumps Pvt Ltd", "--gstin", "27AABCD1234E1Z8")
+CREATE = ("create-company", SITE, "--name", "Shah & Sons Pumps Pvt Ltd", "--gstin", "27aabcd1234e1z8")
 WEB = os.environ.get("WEB_SERVER")
 PASSWORD = "Kirloskar-42-pump"
 # The engine deletes every line of a dump that holds these words.
@@ -237,7 +237,13 @@ class TestCompany(UnitTestCase):
 		self.assertEqual(
 			inside("read_settings"),
 			{
-				"company": ["Test Pumps Pvt Ltd", "India", "INR", CREATE[-1], "India - Chart of Accounts"],
+				"company": [
+					"Shah & Sons Pumps Pvt Ltd",
+					"India",
+					"INR",
+					CREATE[-1].upper(),
+					"India - Chart of Accounts",
+				],
 				"year": ["01 Apr", "31 Mar"],
 				"time zone": "Asia/Kolkata",
 				"audit trail": 1,
@@ -304,9 +310,11 @@ class TestCompany(UnitTestCase):
 		self.assertIn("broken.test.localhost", done.output)
 		self.assertNotIn("skipped", done.output)
 		self.assertEqual(len(company.snapshots(SITE)), before + 1)
-		for site, name in ((SITE, "Test Pumps Pvt Ltd"), ("dev.localhost", "Demo Pumps Pvt Ltd")):
+		for site, name in ((SITE, "Shah & Sons Pumps Pvt Ltd"), ("dev.localhost", "Demo Pumps Pvt Ltd")):
 			dump = company.restic(site, "dump", "latest", "/backup/db.sql", capture_output=True).stdout
-			self.assertEqual([n for n in ("Test Pumps Pvt Ltd", "Demo Pumps Pvt Ltd") if n in dump], [name])
+			self.assertEqual(
+				[n for n in ("Shah & Sons Pumps Pvt Ltd", "Demo Pumps Pvt Ltd") if n in dump], [name]
+			)
 		shutil.rmtree("skipped.test.localhost_new")
 
 	def test_3_restore_what_was_lost(self):
