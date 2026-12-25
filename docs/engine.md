@@ -58,3 +58,14 @@ Frappe 16.68.0, ERPNext 16.64.1. Read on 2026-12-25. Check a line again after an
 - Installing and migrating start an AI helper process (`flow serve`) in the container they run in. `flow_server_manager` in `common_site_config.json` hands it to a process manager instead. Read `frappe/frappe/flow/daemon/lifecycle.py` before T02c and T10.
 - `rq` workers take Ctrl-C and SIGTERM for "stop after this job" and then end as if all went well.
 
+**restic and rclone** (tried out on 2026-12-25 with restic 0.20.0 and rclone 1.76.1, for T02b)
+
+- `restic forget --group-by host --keep-within 2d --keep-within-daily 35d --keep-within-monthly 1y --prune` keeps what the spec asks for. The spans count from the newest snapshot, not from today. Without `--group-by host` snapshots of an old folder are never thinned.
+- Exit codes: 10 no store there, 11 the store is locked. `forget` locks the whole store; a backup beside it ends with 11 unless it gets `--retry-lock`.
+- `restic unlock` clears the lock of a dead process on the same host name at once, of another host name after 30 minutes. In containers every container has a host name of its own.
+- A restic outlives a killed parent, unless it is started with `setpriv --pdeathsig KILL`. A Python process that gets Ctrl-C tidies up; one that is killed by force doesn't. `timeout --signal=INT --kill-after=60` does both.
+- A backup that is cut off has sent its packs but no index, so the next one sends all again. `restic repair index` cures that.
+- A proof on the server that made the copy reads folder lists from restic's cache, even if they are gone from the store. `--no-cache` shows the truth.
+- `restic copy` into a store that isn't there: first `restic init --from-repo … --copy-chunker-params`, or nothing is shared between the two. Tags, host and time of a snapshot are copied; its id is a new one.
+- `rclone serve restic --append-only` refuses to delete or overwrite anything but locks (403). Junk under a new name is accepted; `restic snapshots` then complains but goes on.
+- healthchecks.io tells a person only when a check changes its state.

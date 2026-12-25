@@ -4,12 +4,12 @@
 
 - Task: T02b (backups by themselves, a second store, monthly proofs, an alarm from outside), from the spec docs/tasks/T02b.md. Nothing of it is built. The two tasks before it are approved: T02a (commands to create, back up, restore and prove one customer company) and US1 (the system for the United States instead of India).
 - The market changed: the owner wrote on 2026-12-25 "we need to make this program for US, not for India". What that means for each task stands in docs/blueprint/6-united-states.md, a draft until he approves it. Until then start no task that depends on tax, the link to the books, messages, language, prices or law.
-- Exact next action: the spec docs/tasks/T02b.md has the findings of two audit rounds in it; a third, short look by a fresh agent is under way (at most 6 tool calls: are the 8 findings of round 2 cured, does the new order of work have a hole). Take in what blocks, then build T02b, tests first.
+- Exact next action: build T02b, tests first, in a new file equip_core/tests/test_keeper.py that uses test.localhost and one company of its own. Then equip_core/keeper.py, the options `--second` in equip_core/commands.py, and in dev/: the second store (rclone, pinned by digest) and the statement limit of 1 GB for the database and its programs. The spec is approved. Facts already tried out stand in docs/engine.md under "restic".
 - The owner's copy: he wants every file on his PC as well, in the git clone `C:\CRM-ERP`. Bring it up to date after every push, with the steps in docs/log.md under "The owner's copy". When the folder isn't connected to the session, ask him to press Pull there.
-- Last approved: T02a-approved and US1-approved, both on the commit "T02a and US1 approved" of 2026-12-26. Nothing is half-done since then except the spec of T02b.
+- Last approved: T02a-approved and US1-approved, both on the commit "T02a and US1 approved" of 2026-12-26. Nothing is half-done since then; T02b has only its spec.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh` (about 8 minutes, most of it the company commands); when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
 - Last test run, 2026-12-26: `dev/test.sh` passed on the approved code (12 hook cases, 8 company steps, 6 environment tests; 7 minutes). `dev/test_setup.sh` passed on 9a0e9f9 (5 minutes). The tests of company.py notice every one of about 80 behaviours that were taken away one at a time.
-- Last audit: T02a's last fixes and US1, one fresh separate agent, 2026-12-26: T02a approved; US1 approved after one word was changed. T02b's spec, separate agents, 2026-12-25: rejected twice (11 and 8 findings, all taken in).
+- Last audit: T02a's last fixes and US1, one fresh separate agent, 2026-12-26: T02a approved; US1 approved after one word was changed. T02b's spec, separate agents, 2026-12-25 and 26: three rounds; approved on the condition that the last two findings go in, and they are in.
 
 ## WAITING ON ME
 
@@ -37,7 +37,7 @@ Stage 1, CRM
 - US2 doing (draft written, waits for the owner): The US version of the blueprint: what changes in tax, books link, messages, law, prices, competitors and in which tasks (added 2026-12-25; the owner approves it)
 - T02 doing: New-customer set-up: one database each, backups, tested restore, monitoring
   - T02a done: commands to create, back up, restore and prove one company
-  - T02b doing (spec only): automatic backups, second store, monthly proofs, outside monitoring
+  - T02b doing (spec approved, nothing built): automatic backups, second store, monthly proofs, outside monitoring
   - T02c todo: production recipe, updates, runbook
 - T03 todo: App shell and design system
 - T04 todo: Roles, two-step sign-in, support-access rules, secrets

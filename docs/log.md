@@ -44,9 +44,10 @@ Only add to this file. Decisions carry their reason. Each session adds up to thr
 - 2026-12-25 US1: the auditor of T02b's spec found that a new company in New York would run no scheduled job, email included, for its first ten hours, because the engine dates its jobs in Indian time. Checked on a company: 0 of 88 jobs had run after an hour; with the fix 34 had after eight minutes.
 - 2026-12-25 T02b, spec audit round 2: rejected, 8 findings, mostly holes that the cures of round 1 had opened. The way out for five of them was a simpler order of work: the rounds do the thinning, one company at a time, so thinning and backup never wait for each other, and restic's locks are cleared only when restic itself finds the store locked.
 - 2026-12-26 T02a and US1 approved, by one fresh auditor who looked at both. US1 needed one word changed. The next security matter stands under T04 in docs/tasks/T02a-findings.md: a customer's administrator can run the engine's own functions as scheduled jobs and so reach other companies' queues.
+- 2026-12-26 T02b, spec audit round 3 (short): rejected for two findings, with the word that it is approved once both are in. They are: restic doesn't read a restored company's files again, and a dead lock is cleared by plain `restic unlock`, because `--remove-all` let a thinning delete what a restic by hand was writing. Five smaller points went in too. So the spec counts as approved.
 
 ## Sessions
 
 - 2026-12-25 Session 1: repository started, blueprint and prompt saved, 67 tasks numbered.
 - 2026-12-25 Session 1, later: T01 approved after three audit rounds. T02a built and audited four times; about 45 findings fixed; blocked until the owner decides. The code is on GitHub since today.
-- 2026-12-25 and 26 Session 2: the owner agreed to one last audit of T02a; it found four faults, all fixed; T02a approved. He changed the market to the United States: the system is switched over (US1 approved), the US version of the plan is drafted (US2, waits for him). T02b's spec went through two audit rounds.
+- 2026-12-25 and 26 Session 2: the owner agreed to one last audit of T02a; it found four faults, all fixed; T02a approved. He changed the market to the United States: the system is switched over (US1 approved), the US version of the plan is drafted (US2, waits for him). T02b's spec went through three audit rounds and may be built.
