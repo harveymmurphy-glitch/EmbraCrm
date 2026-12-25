@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export COMPOSE_PROJECT_NAME=equip_core_check WEB_PORT=8010 LIVE_PORT=9010
 copy=$(mktemp -d)
+chmod 755 "$copy" # the engine reads our app here as another user
 log=$copy.log
 compose() { docker compose -f "$copy/dev/compose.yaml" "$@"; }
 trap 'compose down -v --remove-orphans >/dev/null 2>&1 || true; rm -rf "$copy" "$log"' EXIT
@@ -24,7 +25,10 @@ echo "ok: a wrong pin stops the build and names the app"
 set -m # gives the background run a process group of its own, so that all of it can be killed
 "$copy/dev/setup.sh" >"$log" 2>&1 &
 run=$!
-until grep -q "Installing erpnext\.\.\." "$log" || ! kill -0 $run 2>/dev/null; do sleep 1; done
+until grep -q "Installing erpnext\.\.\." "$log"; do
+  kill -0 $run 2>/dev/null || fail "the run ended before it could be killed"
+  sleep 1
+done
 kill -9 -- -$run
 set +m
 "$copy/dev/setup.sh" >"$log" 2>&1 || fail "the run after a killed one"

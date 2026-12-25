@@ -3,7 +3,7 @@
 ## RESUME HERE
 
 - Task: T01 (learn the framework; repository, tests, environments). Status: doing. Done in it: spec (docs/tasks/T01.md), pinned engine image, set-up script, commit hook, first tests pass.
-- Exact next action: T01 audit round 1 found five faults; they are fixed. Run dev/setup.sh, dev/test.sh and dev/test_setup.sh, then ask the same auditor for round 2.
+- Exact next action: get dev/test_setup.sh to pass, then ask the T01 auditor for round 2. T02a is being drafted in /tmp/t02a_tree until T01 is tagged.
 - Last approved tag: none yet. Half-done since then: everything in T01.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
 - Last test run: clean-machine test (fresh clone, no image, no volumes, set-up killed twice, third run finished) and `dev/test.sh`, 7 hook cases and 3 app tests passed, 2026-12-25.
@@ -111,4 +111,6 @@ Stage 5, Agents, Gulf
 
 ## KNOWN PROBLEMS
 
-- None yet.
+- 33 JavaScript packages of ERPNext's `islands` folder have no lock file upstream, so they are resolved at build time, not pinned.
+- `git cherry-pick` skips the commit hook by git's own design.
+- In the cloud workspace of 2026-12-25 the auditor's stopped containers and volumes `audit_t01*` were left behind. They hold nothing of value.

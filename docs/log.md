@@ -11,6 +11,8 @@ Only add to this file. Decisions carry their reason. Each session adds up to thr
 - 2026-12-25 T02 is split. T02a: commands to create, back up, restore and prove one company. T02b: schedule, outside monitoring, production recipe, runbook.
 - 2026-12-25 T02a uses restic (BSD-2) and about 190 lines of our own. Options 2 to 5 fall short: Frappe 16 dropped its outside-storage backup, its restore leaves `encryption_key` out and overwrites the live database, and a failed `new-site` leaves half a company behind.
 - 2026-12-25 T02a: no "restore under another name". A second copy of a live company could send webhooks, e-invoices and messages, and the blueprint doesn't ask for it.
+- 2026-12-25 T01: Valkey 9.2.2 instead of Redis 8.6. Redis 8 comes only under RSALv2, SSPLv1 or AGPLv3 (https://redis.io/legal/licenses/), which AGENTS.md rules out. Valkey is BSD-3 (https://github.com/valkey-io/valkey/blob/9.2.2/COPYING), and the official Frappe page lists it. Both read 2026-12-25.
+- 2026-12-25 T01: while auditing, the auditor dropped the development company `dev.localhost` by mistake. It held one generated test record. `dev/setup.sh` made it again. Since then `dev/test_setup.sh` and every audit clone use their own compose project name, set with COMPOSE_PROJECT_NAME, so they can't reach the development system.
 
 ## Sessions
 
