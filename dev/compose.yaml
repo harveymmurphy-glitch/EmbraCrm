@@ -7,9 +7,11 @@ services:
     environment: {MARIADB_ROOT_PASSWORD: dev-root-password}
     healthcheck: {test: [CMD, healthcheck.sh, --connect, --innodb_initialized], interval: 2s, retries: 60}
     volumes: [db:/var/lib/mysql]
+    networks: [inside]
   # Valkey, because Redis itself is no longer under a licence that AGENTS.md allows.
   redis-cache: &redis
     image: docker.io/valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+    networks: [inside]
   redis-queue: *redis
   bench: &bench
     # A copy with another project name gets an image of its own, so it can't replace this one.
@@ -29,7 +31,9 @@ services:
     ports: ["127.0.0.1:${WEB_PORT:-8000}:8000", "127.0.0.1:${LIVE_PORT:-9000}:9000"]
     healthcheck: {test: [CMD, curl, -fsH, "Host: dev.localhost", "http://localhost:8000/api/method/ping"], interval: 3s, retries: 60}
     volumes: ["sites:/home/frappe/bench/sites", "..:/home/frappe/bench/apps/equip_core"]
-  # The operator's commands, such as create-company, run here. Only this service holds these secrets.
+    networks: [inside, default]
+  # The operator's commands, such as create-company, run here. Only this service holds these secrets, and it
+  # has no way to the outside, whatever a restored company tries to send.
   ops:
     <<: *bench
     profiles: [ops]
@@ -42,6 +46,8 @@ services:
       WEB_SERVER: http://bench:8000
     configs: [{source: backup_key, target: /run/backup_key}]
     volumes: ["sites:/home/frappe/bench/sites", "..:/home/frappe/bench/apps/equip_core", "backups:/home/frappe/backups"]
+    networks: [inside]
+networks: {inside: {internal: true}}
 volumes: {db: , sites: , backups: }
 configs:
   backup_key: {content: dev-backup-password}

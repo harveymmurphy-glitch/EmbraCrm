@@ -1,3 +1,5 @@
+import errno
+import socket
 from pathlib import Path
 
 import frappe
@@ -19,6 +21,12 @@ class TestEnvironment(IntegrationTestCase):
 
 	def test_server_scripts_are_off(self):
 		self.assertFalse(is_safe_exec_enabled())
+
+	def test_operator_has_no_way_out(self):
+		"""A restored company can hold messages that the customer sends by itself. They must not leave here."""
+		with self.assertRaises(OSError) as refusal:
+			socket.create_connection(("192.0.2.1", 80), timeout=5)
+		self.assertEqual(refusal.exception.errno, errno.ENETUNREACH)
 
 	def test_live_updates_reach_a_signed_in_user(self):
 		site = frappe.local.site

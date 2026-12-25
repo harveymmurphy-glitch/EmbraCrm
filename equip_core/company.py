@@ -25,19 +25,20 @@ from frappe.database.mariadb.setup_db import get_root_connection
 from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
 from frappe.installer import _new_site, update_site_config
 from frappe.utils import getdate, nowdate, strip_html
-from frappe.utils.background_jobs import get_queue, get_queue_list, get_redis_conn
+from frappe.utils.background_jobs import get_queue, get_queue_list
 from frappe.utils.backups import new_backup
 from frappe.utils.doctor import purge_pending_jobs
 from frappe.utils.password import decrypt
 from frappe.utils.scheduler import enable_scheduler
 from india_compliance.gst_india.utils import validate_gstin
 from packaging.version import InvalidVersion, Version
-from rq import SimpleWorker
 
 NAME = re.compile(r"(?=.{1,80}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*")
 # With these settings the web server refuses a company, nothing is scheduled in it, and the jobs that the
 # engine queues for it wait in queues of its own, where only finish_jobs() finds them.
 CLOSED = ("maintenance_mode", "allow_reads_during_maintenance", "pause_scheduler", "bench_id")
+# What a customer can set up to send something by itself whenever a record is saved.
+SENDERS = ("Notification", "Webhook", "Flow Trigger")
 
 
 def create(site, company_name, gstin=None):
@@ -67,7 +68,8 @@ def create(site, company_name, gstin=None):
 
 
 def backup(site):
-	"""Takes one snapshot. The database goes first, so every file it mentions is in the snapshot."""
+	"""Takes one snapshot. The database goes first, so a file that is added meanwhile does no harm. One that
+	is deleted in these seconds will be reported as missing."""
 	with locked(f"{site}.backup"):
 		if not os.path.exists(f"{site}/site_config.json"):
 			raise ClickException(f"There is no company {site}.")
@@ -78,7 +80,10 @@ def backup(site):
 		frappe.local.system_settings = frappe.get_doc("System Settings").update({"encrypt_backup": 0})
 		folder = Path(site, "backup")
 		try:
-			packed = new_backup(ignore_files=True, force=True, backup_path=str(folder)).backup_path_db
+			# ignore_conf, or the engine leaves out the tables that a "backup" setting names.
+			packed = new_backup(
+				ignore_files=True, ignore_conf=True, force=True, backup_path=str(folder)
+			).backup_path_db
 			# Plain, because a compressed dump changes everywhere and would be stored in full each time.
 			with gzip.open(packed) as source, open(folder / "db.sql", "wb") as target:
 				shutil.copyfileobj(source, target)
@@ -227,12 +232,18 @@ def rebuild(site, snapshot):
 	subprocess.run(["sed", "-i", r"/^(/s/SQL SECURITY DEFINER/SQL SECURITY \\DEFINER/g", dump], check=True)
 	build(site, json.loads(Path(folder, "backup/settings.json").read_text()), source_sql=dump)
 	shutil.rmtree(f"{folder}/backup")
+	# Emails waiting in the backup may have gone out since. A person looks before sending resumes.
+	frappe.db.set_default("suspend_email_queue", 1)
+	# Migrating and the queued jobs save records. A copy must not tell anyone, so on (1) becomes -1 for now.
+	for sender in SENDERS:
+		frappe.db.sql(f"update `tab{sender}` set enabled = -1 where enabled = 1")
+	frappe.db.commit()
 	subprocess.run(["bench", "--site", folder, "migrate"], check=True)
 	finish_jobs(folder)
 	connect(folder)
+	for sender in SENDERS:
+		frappe.db.sql(f"update `tab{sender}` set enabled = 1 where enabled = -1")
 	enable_scheduler()
-	# Emails waiting in the backup may have gone out since. A person looks before sending resumes.
-	frappe.db.set_default("suspend_email_queue", 1)
 	frappe.db.commit()
 	damage = problems(folder)
 	if files.returncode:
@@ -251,19 +262,20 @@ def versions_of_data():
 	engine = versions_of_engine()
 	versions = {app: engine[app] for app in frappe.get_installed_apps()}
 	for app in versions:
-		with suppress(InvalidVersion, TypeError):
-			versions[app] = str(min(Version(recorded.get(app)), Version(engine[app])))
+		with suppress(InvalidVersion):
+			versions[app] = str(min(Version(recorded.get(app) or engine[app]), Version(engine[app])))
 	return versions
 
 
 def finish_jobs(folder):
-	"""Runs what the engine queued while it built the company, before the name <site>_new goes away."""
+	"""Runs what the engine queued while it built the company, before the name <site>_new goes away. The queue
+	library's own worker won't do, because it takes Ctrl-C for the end of its work."""
 	enter(folder)
 	queues = [get_queue(name) for name in get_queue_list()]
-	SimpleWorker(queues, connection=get_redis_conn()).work(burst=True, logging_level="WARNING")
-	failed = [job for queue in queues for job in queue.failed_job_registry.get_job_ids()]
-	if failed:
-		raise ClickException(f"{len(failed)} jobs failed while the company was built. See its Error Log.")
+	while jobs := [job for queue in queues for job in queue.jobs]:
+		for job in jobs:
+			job.perform()
+			job.delete()
 
 
 def problems(folder):
@@ -287,12 +299,14 @@ def problems(folder):
 
 
 def publish(site):
-	"""The last step: the finished company takes its name, after the old one steps aside, and opens."""
+	"""The last step: the old company steps aside and the finished one takes its name. It is opened before
+	that, because a rename needs no room on the disk and is never half done."""
+	folder = f"{site}_new"
 	with locked(f"{site}.backup", wait=600):
+		write_settings(folder, {k: v for k, v in settings_of(folder).items() if k not in CLOSED})
 		if os.path.exists(site):
 			retire(site)
-		os.rename(f"{site}_new", site)
-	write_settings(site, {k: v for k, v in settings_of(site).items() if k not in CLOSED})
+		os.rename(folder, site)
 
 
 def retire(site):
@@ -302,10 +316,10 @@ def retire(site):
 	except (OSError, ValueError, KeyError) as error:
 		echo(f"The old settings can't be read ({error}), so the old database stays open.", err=True)
 		user = "_unknown"
+	os.makedirs("replaced", exist_ok=True)
 	root = shut(user)
 	try:
 		purge_pending_jobs(site=site)
-		os.makedirs("replaced", exist_ok=True)
 		os.rename(site, f"replaced/{site}-{time.strftime('%Y%m%d-%H%M%S')}")
 	except BaseException:
 		root.sql(f"alter user if exists `{user}`@`%` account unlock")
@@ -376,7 +390,10 @@ def settings_of(folder):
 
 
 def write_settings(folder, settings):
-	"""All at once, so that a kill leaves either the old settings or the new ones."""
+	"""All at once, so that a kill or a power cut leaves either the old settings or the new ones."""
 	draft = Path(folder, "site_config.json.draft")
-	draft.write_text(json.dumps(settings, indent=1))
+	with open(draft, "w") as file:
+		json.dump(settings, file, indent=1)
+		file.flush()
+		os.fsync(file.fileno())
 	draft.rename(f"{folder}/site_config.json")
