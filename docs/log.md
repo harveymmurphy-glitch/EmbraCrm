@@ -35,3 +35,4 @@ Only add to this file. Decisions carry their reason. Each session adds up to thr
 ## Sessions
 
 - 2026-12-25 Session 1: repository started, blueprint and prompt saved, 67 tasks numbered.
+- 2026-12-25 Session 1, later: T01 approved after three audit rounds. T02a built and audited four times; about 45 findings fixed; blocked until the owner decides. The code is on GitHub since today.

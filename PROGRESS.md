@@ -2,15 +2,16 @@
 
 ## RESUME HERE
 
-- Task: T02a (commands to create, back up, restore and prove one customer company), from the approved spec docs/tasks/T02a.md. Status: in audit. Done in it: code in equip_core/company.py and equip_core/commands.py, tests in equip_core/tests/test_company.py. T02b (schedule, outside monitoring, production recipe, runbook) comes after it.
-- Exact next action: run `dev/test_setup.sh` on this commit. After that T02a waits for the owner's decision (see WAITING ON ME), because "something of the customer's acts in a copy" was found in three audit rounds (AGENTS.md section 7). Work on T03 meanwhile: write its spec in docs/tasks/T03.md.
+- Task: T02a (commands to create, back up, restore and prove one customer company), from the spec docs/tasks/T02a.md. Status: blocked until the owner decides (see WAITING ON ME). It works, every test passes, and all findings of four audit rounds are fixed. Done in it: code in equip_core/company.py and equip_core/commands.py, tests in equip_core/tests/test_company.py. T02b (schedule, outside monitoring, production recipe, runbook) comes after it.
+- Exact next action: if the owner has agreed to the last audit of T02a (see WAITING ON ME), run it: fresh agents for spec, breaker and security, at most 25 tool calls each, only on `git diff ab9a357..HEAD -- equip_core dev docs/tasks/T02a.md`; then tag T02a-approved and finish the draft docs/tasks/T02b.md. If there is no answer yet, write the spec of T03 (app shell and design system) in docs/tasks/T03.md.
 - Last approved tag: T01-approved (15d7041). Half-done since then: all of T02a.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh` (about 8 minutes, most of it the company commands); when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
-- Last test run: `dev/test.sh` on the commit that wrote this line, 2026-12-25: 11 hook cases, 8 company steps and 6 environment tests passed. In a check outside the repository 58 behaviours of company.py were taken away one at a time; every one is noticed now. `dev/test_setup.sh` last passed on 1a6a5b8.
+- Last test run: `dev/test.sh` on the commit that wrote this line, 2026-12-25: 11 hook cases, 8 company steps and 6 environment tests passed. In a check outside the repository 58 behaviours of company.py were taken away one at a time; every one is noticed now. `dev/test_setup.sh` passed on dd9ad89.
 - Last audit: T02a round 4, four separate agents, 2026-12-25: lean code approved, spec, breaker and security rejected. Last approval: T01, separate agent, round 3, 2026-12-25.
 
 ## WAITING ON ME
 
+- Since 2026-12-25: a decision on T02a, blocked by the rule "after three rounds on the same finding" (AGENTS.md section 7). The auditors: in rounds 2, 3 and 4 something that a customer had set up still acted in the copy that a restore makes. The builder: since round 4 a copy of the engine's own version saves no record at all, so nothing can act in it; no auditor has seen that change yet. Recommended: one last audit of the changes since round 4 only, and then the tag, unless it finds lost data, leaked data or a company that goes down. Missing tests would go on a list instead of stopping the task.
 - Since 2026-12-25: a WhatsApp Business account with a test number (needed at T09, approval can take 2.5 weeks).
 - Since 2026-12-25: an API account for the product's AI, with a low spending limit (needed at T10).
 - Since 2026-12-25: the name of a stand-in who will learn to restore a company alone (needed at T15).
@@ -30,7 +31,7 @@ Stage 1, CRM
 
 - T01 done: Learn the framework; repository, tests, environments
 - T02 doing: New-customer set-up: one database each, backups, tested restore, monitoring
-  - T02a in audit: commands to create, back up, restore and prove one company
+  - T02a blocked: commands to create, back up, restore and prove one company
   - T02b todo: schedule, outside monitoring, production recipe, runbook
 - T03 todo: App shell and design system
 - T04 todo: Roles, two-step sign-in, support-access rules, secrets
@@ -114,4 +115,4 @@ Stage 5, Agents, Gulf
 
 - 33 JavaScript packages of ERPNext's `islands` folder have no lock file upstream, so they are resolved at build time, not pinned.
 - `git cherry-pick` skips the commit hook by git's own design.
-- In the cloud workspace of 2026-12-25 the auditor's stopped containers and volumes `audit_t01*` were left behind. They hold nothing of value.
+- Tags can't be pushed from the cloud workspace (403). Approved commits: T01 = 15d7041.
