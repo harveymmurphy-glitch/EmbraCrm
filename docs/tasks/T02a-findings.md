@@ -56,3 +56,19 @@ Every finding is fixed. After the arrow: the step of `equip_core/tests/test_comp
 - Spec 3: no test noticed jobs left waiting after a create, secrets handed to a process in a copy, "restored and in place" said too late, a lost `pause_scheduler`, a label other than the first, or old settings that are gone → 1, 3, 4 and 5.
 - Taken from their remarks: a failure in a copy ends in a sentence, not in a traceback → 4.
 
+**The last audit, on 78d4dd6.** By the owner's terms only lost data, leaked data or a company that goes down blocked. All three rejected: four ways in which something inside one company made its own later backups impossible to restore, `--accept-damage` included. No leak to another company or to the outside was found.
+
+- Breaker 1, Spec 1, Security 1: a form whose table the engine can't make (too wide, or a date field with the default "Tomorrow") keeps its record, and the restore stopped at it. An everyday slip → 5.
+- Breaker 2, Spec 2, Security 3: a form with the words "SQL SECURITY DEFINER" in its name → 3.
+- Spec 3, Security 2: any user could take the name of the row that holds back emails → 5.
+- Security 4: the company's administrator could edit the version record, so every snapshot counted as older and was migrated, with his own rules acting in it. The versions are noted in the settings now → 1 and 3.
+- Taken from their lists: a label of an app without a version that this engine lacks → 3; lost tables of number series, sessions and single settings → 5.
+
+Not blocking, still open:
+
+- For T02b: a single record of more than 8 to 16 MB can be backed up but not loaded again (`max_allowed_packet`); any user can make one on purpose. A failed load prints the customer's rows, so mind the logs.
+- For T02c: a release of our app without a higher version number would be restored unmigrated. For T34: after installing another app, run `bench migrate`, which notes its version.
+- For the runbook: after `--accept-damage` with a lost User Permission table, users see more than they should. Look at the list before letting anybody in.
+- A lost number sequence (`create sequence`) isn't noticed. A Property Setter that sorts the File list by a field that is gone stops the proof (administrator, on purpose). A snapshot tag without "=" stops the restore. An older snapshot can still be held up by the customer's own rules, as in any engine update.
+- Tests missing: an undamaged snapshot of the engine's own versions going live (done by hand by two auditors: 820 tables equal); the ten-minute limit of the wait for a backup; the trap of step 5 springs for one kind of record only.
+- Cache entries of deleted copies stay in the cache server (3 MB after 25 copies).

@@ -36,6 +36,7 @@ WEB = os.environ.get("WEB_SERVER")
 PASSWORD = "Kirloskar-42-pump"
 # The engine deletes every line of a dump that holds these words.
 DUMP_WORDS = "/*!50013 DEFINER=x SQL SECURITY DEFINER */"
+FORM = "SQL SECURITY DEFINER"  # a customer may call a form so
 VISIT = """{% set here = {'doctype': 'ToDo', 'description': frappe.utils.get_url()} %}
 {% set visit = frappe.get_doc(here).insert(ignore_permissions=True) %}<p>{{ visit.name }}</p>"""
 # The kinds of record that let a customer's company send something by itself.
@@ -149,9 +150,17 @@ class SlowWeb(BaseHTTPRequestHandler):
 # The next functions run inside a company.
 
 
+def make_form(name, **field):
+	form = {"doctype": "DocType", "name": name, "module": "Core", "custom": 1}
+	field = {"fieldname": "due", "label": "Due", "fieldtype": "Data"} | field
+	frappe.get_doc(form | {"fields": [field], "permissions": [{"role": "System Manager"}]}).insert()
+
+
 def make_records():
 	note = {"doctype": "Note", "title": "Before the backup", "content": DUMP_WORDS, "public": 1}
 	frappe.get_doc(note).insert()
+	make_form(FORM)
+	frappe.get_doc({"doctype": FORM, "due": "kept"}).insert()
 	field = {"doctype": "Custom Field", "dt": "Note", "fieldname": "words", "label": "Words"}
 	frappe.get_doc(field | {"fieldtype": "Data", "default": DUMP_WORDS}).insert()
 	frappe.db.set_single_value("System Settings", "encrypt_backup", 1)
@@ -176,7 +185,7 @@ def make_records():
 	update_site_config("backup", {"excludes": ["Note"]})
 	user = {"doctype": "User", "email": "asha@example.com", "first_name": "Asha", "send_welcome_email": 0}
 	frappe.get_doc(user | {"roles": [{"role": "Sales User"}], "new_password": PASSWORD}).insert()
-	frappe.db.set_value("Installed Application", {"app_name": "erpnext"}, "app_version", "16.0.0")
+	update_site_config("data_versions", frappe.conf.data_versions | {"erpnext": "16.0.0"})
 	# Two that go off while a copy is made. The first when emails are held: nobody listens at its address, and
 	# the engine keeps a log of that. The second when the engine migrates: nobody can divide by nought, and
 	# the error log tells of it.
@@ -193,6 +202,7 @@ def read_records():
 	paths = ("public/files/note-0.txt", "private/files/note-1.txt")
 	return {
 		"notes": frappe.get_all("Note", fields=["title", "content"]),
+		"own form": frappe.get_all(FORM, pluck="due"),
 		"files": [Path(frappe.get_site_path(path)).read_text() for path in paths],
 		"secret": get_decrypted_password("User", "Administrator", "api_secret"),
 		"settings": [frappe.conf.max_file_size, frappe.conf.pause_scheduler],
@@ -201,7 +211,7 @@ def read_records():
 		"scheduler": frappe.db.get_single_value("System Settings", "enable_scheduler"),
 		"email held": frappe.db.get_default("suspend_email_queue"),
 		"closed": [key for key in company.CLOSED if key in frappe.conf],
-		"erpnext": frappe.db.get_value("Installed Application", {"app_name": "erpnext"}, "app_version"),
+		"erpnext": frappe.conf.data_versions["erpnext"],
 	}
 
 
@@ -292,6 +302,18 @@ def set_a_trap():
 	who = {"assign_condition": "True", "users": [{"user": "Administrator"}], "assignment_days": days}
 	frappe.db.delete("DefaultValue", {"defkey": "suspend_email_queue"})
 	frappe.get_doc(rule | who).insert()
+	# Someone may use that name for a default of his own.
+	frappe.db.sql(
+		"insert into tabDefaultValue (name, parent) values ('suspend_email_queue', 'Administrator')"
+	)
+
+
+def make_a_form_that_fails():
+	"""The engine keeps the record of a form when it can't make its table. An everyday slip: a default that is
+	no date."""
+	with suppress(frappe.db.OperationalError):
+		make_form("Due Sheet", fieldtype="Date", default="Tomorrow")
+	return [frappe.db.exists("DocType", "Due Sheet"), frappe.db.table_exists("Due Sheet", cached=False)]
 
 
 def emails_are_held():
@@ -347,6 +369,10 @@ class TestCompany(UnitTestCase):
 	def last_snapshot(self):
 		return company.snapshots(SITE)[-1]["short_id"]
 
+	def labels(self, **older):
+		versions = company.versions_of_engine() | older
+		return sorted(f"{app}={version}" for app, version in versions.items())
+
 	def test_0_password_is_random_and_never_shown(self):
 		shown = io.StringIO()
 		with (
@@ -374,7 +400,16 @@ class TestCompany(UnitTestCase):
 
 	def test_0_first_backup_fails(self):
 		"""The company stays, and the operator has read what to do."""
-		steps = ("enter", "restic", "workplace", "build", "set_up_for_india", "run_in", "publish")
+		steps = (
+			"enter",
+			"restic",
+			"workplace",
+			"build",
+			"set_up_for_india",
+			"note_versions",
+			"run_in",
+			"publish",
+		)
 		with (
 			patch.multiple(
 				company, snapshots=DEFAULT, backup=DEFAULT, **dict.fromkeys(steps, DEFAULT)
@@ -400,7 +435,8 @@ class TestCompany(UnitTestCase):
 		self.assertEqual(traces(), before)
 
 		self.works(*CREATE, before=TERMINAL)
-		self.assertEqual(len(company.snapshots(SITE)), 1)
+		[first] = company.snapshots(SITE)
+		self.assertEqual(sorted(first["tags"]), self.labels())
 		# It has a database, and no job is left waiting under the name it had while it was made.
 		self.assertEqual({*traces()} - {*before}, {company.settings_of(SITE)["db_name"]})
 		self.assertEqual(
@@ -518,13 +554,17 @@ class TestCompany(UnitTestCase):
 		self.refused("store can't be used", *again, RESTIC_PASSWORD_FILE="/etc/hostname")
 		self.refused("file too large", *again, before=("prlimit", "--fsize=3000000"))
 
-		sql("update `tabInstalled Application` set app_version = '99.0.0' where app_name = 'erpnext'")
-		sql("update `tabInstalled Application` set app_version = '1,x' where app_name = 'frappe'")
+		# The company's administrator can edit the engine's record of its versions. The label doesn't care.
+		sql("update `tabInstalled Application` set app_version = '99.0.0'")
 		self.works("backup-company", SITE)
-		versions = company.versions_of_engine() | {"frappe": "0", "erpnext": "0"}
-		tags = [f"{app}={version}" for app, version in versions.items()]
-		self.assertEqual(sorted(company.snapshots(SITE)[-1]["tags"]), sorted(tags))
-		for newer in ("erpnext=99.0.0", "hrms=16.0.0"):
+		self.assertEqual(sorted(company.snapshots(SITE)[-1]["tags"]), self.labels(erpnext="16.0.0"))
+		noted = company.settings_of(SITE)
+		without = {key: value for key, value in noted.items() if key != "data_versions"}
+		company.write_settings(f"{SITE}/site_config.json", without)
+		self.works("backup-company", SITE)
+		self.assertEqual(company.snapshots(SITE)[-1]["tags"], ["frappe=0"])
+		company.write_settings(f"{SITE}/site_config.json", noted)
+		for newer in ("erpnext=99.0.0", "hrms=16.0.0", "hrms=0"):
 			company.restic(SITE, "tag", "--set", f"frappe=16.0.0,{newer}", self.last_snapshot(), check=True)
 			self.refused(f"needs {newer.replace('=', ' ')}", *again)
 
@@ -552,6 +592,7 @@ class TestCompany(UnitTestCase):
 			inside("read_records"),
 			{
 				"notes": [{"title": "Before the backup", "content": DUMP_WORDS}],
+				"own form": ["kept"],
 				"files": ["note-0.txt", "note-1.txt"],
 				"secret": "kept-secret",
 				"settings": [12345678, 1],
@@ -597,10 +638,11 @@ class TestCompany(UnitTestCase):
 		for sender in SENDERS[1:]:
 			sql(f"insert into `tab{sender}` (name, enabled) values ('Tell everyone', 1)")
 		switched_on = [f"select name from `tab{sender}` where enabled = 1" for sender in SENDERS]
-		sql("update `tabInstalled Application` set app_version = '16.0.0' where app_name = 'erpnext'")
+		old = company.settings_of(SITE)
+		old["data_versions"]["erpnext"] = "16.0.0"
+		company.write_settings(f"{SITE}/site_config.json", old)
 		self.works("backup-company", SITE)
 		self.sign_in_and_save("Saved after the backup")
-		old = company.settings_of(SITE)
 
 		# One of the copy's queued jobs fails.
 		process = start("restore-company", SITE, "--replace")
@@ -726,6 +768,7 @@ class TestCompany(UnitTestCase):
 		)
 
 		inside("set_a_trap")
+		self.assertEqual(inside("make_a_form_that_fails"), ["Due Sheet", False])
 		for table in ("tabMilestone", "tabWebhook"):
 			sql(f"drop table `{table}`")
 		sql("insert into `tabGL Entry` (name, debit, credit) values ('odd', 5, 0)")
@@ -746,6 +789,8 @@ class TestCompany(UnitTestCase):
 		damage = (
 			"table of Milestone",
 			"table of Webhook",
+			"table of Due Sheet is missing",
+			"Invalid default value for 'due'",
 			"differ by 5",
 			"api_secret",
 			"note-0.txt is missing",
@@ -760,13 +805,13 @@ class TestCompany(UnitTestCase):
 
 		# The checks read these tables themselves, and the engine makes some of them again without a word.
 		damaged = self.last_snapshot()
-		for table in ("tabFile", "tabGL Entry", "__Auth"):
+		for table in ("tabFile", "tabGL Entry", "__Auth", "tabSeries"):
 			sql(f"drop table `{table}`")
 		self.works("backup-company", SITE)
 		done = finish(start("prove-restore", SITE))
 		self.assertNotEqual(done.returncode, 0)
-		for table in ("File", "GL Entry", "passwords"):
-			self.assertIn(f"The table of {table} is missing.", done.output)
+		for table in ("table of File", "table of GL Entry", "table __Auth", "table tabSeries"):
+			self.assertIn(f"{table} is missing.", done.output)
 
 		# The folder is there but its database is gone.
 		sql(f"drop database `{company.settings_of(SITE)['db_name']}`", root=True)

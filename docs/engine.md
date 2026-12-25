@@ -42,6 +42,9 @@ Frappe 16.68.0, ERPNext 16.64.1, India Compliance 16.13.0. Read on 2026-12-25. C
 
 - `bench migrate` queues a job that visits every published page, the customer's own templates included, unless it gets `--skip-search-index`.
 - `frappe.db.table_exists` and `get_tables` answer from the cache unless they get `cached=False`. Loading a dump makes a lost `__Auth` again, and migrating makes some other lost tables again, empty and without a word. `frappe.db.updatedb(doctype)` makes one on purpose.
+- Saving a form commits its record before its table is made. When making the table fails, the record stays, and saving it again says "Duplicate entry". `frappe/frappe/database/database.py`, `updatedb`
+- Any signed-in user may add rows of defaults to his own User record, with a name of his choice.
+- `Installed Applications` can be edited by a System Manager. `after_migrate` hooks run last in a migration.
 - When a function called by `bench execute` fails, the last line is a `NameError`. The real error stands above it.
 - Installing and migrating start an AI helper process (`flow serve`) in the container they run in. `flow_server_manager` in `common_site_config.json` hands it to a process manager instead. Read `frappe/frappe/flow/daemon/lifecycle.py` before T02c and T10.
 - `rq` workers take Ctrl-C and SIGTERM for "stop after this job" and then end as if all went well.

@@ -31,7 +31,7 @@ from frappe.utils.doctor import purge_pending_jobs
 from frappe.utils.password import decrypt
 from frappe.utils.scheduler import enable_scheduler
 from india_compliance.gst_india.utils import validate_gstin
-from packaging.version import InvalidVersion, Version
+from packaging.version import Version
 from rq import Queue
 
 NAME = re.compile(r"(?=.{1,80}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*")
@@ -59,6 +59,7 @@ def create(site, company_name, gstin=None):
 		with workplace(site):
 			build(site, {}, install_apps=["equip_core"])
 			set_up_for_india(company_name, gstin)
+			note_versions()
 			run_in(f"{site}_new", "execute", "equip_core.company.finish_jobs")
 			publish(site)
 	echo(f"{site} is ready. Its first backup starts. If that fails, run: bench backup-company {site}")
@@ -72,8 +73,9 @@ def backup(site):
 		if not os.path.exists(f"{site}/site_config.json"):
 			raise ClickException(f"There is no company {site}.")
 		connect(site)
-		labels = ",".join(f"{app}={version}" for app, version in versions_of_data().items())
 		kept = {k: v for k, v in settings_of(site).items() if not k.startswith("db_")}
+		# Without the note nobody knows, so a restore will migrate.
+		labels = ",".join(map("=".join, kept.get("data_versions", {"frappe": "0"}).items()))
 		# restic encrypts. The engine would do it a second time if the company ticked that box.
 		frappe.local.system_settings = frappe.get_doc("System Settings").update({"encrypt_backup": 0})
 		folder = Path(site, "backup")
@@ -229,7 +231,7 @@ def rebuild(site, snapshot):
 		raise ClickException(f"{site} has no such backup.")
 	engine, older = versions_of_engine(), False
 	for app, version in (label.split("=") for label in found[-1]["tags"]):
-		if Version(version) > Version(engine.get(app, "0")):
+		if app not in engine or Version(version) > Version(engine[app]):
 			raise ClickException(f"The backup needs {app} {version}. This engine has {engine.get(app)}.")
 		older = older or Version(version) < Version(engine[app])
 	fetch = (site, "restore", found[-1]["id"], "--target", folder)
@@ -239,8 +241,9 @@ def rebuild(site, snapshot):
 	with open(dump, "rb") as lines:
 		tables = {line.split(b"`")[1].decode() for line in lines if line.startswith(b"CREATE TABLE `")}
 	# The engine's loader drops every line with these words. It means the ones that start with /*! but would
-	# also take a customer's record or field. MariaDB reads \\D as D.
-	words = r"/^\/\*!/!s/SQL SECURITY DEFINER/SQL SECURITY \\DEFINER/g"
+	# also take a customer's record or field. MariaDB reads \\D as D, but only in texts. So the end of the
+	# comment belongs to the words: the name of a form can't contain that.
+	words = r"/^\/\*!/!s/SQL SECURITY DEFINER \*\//SQL SECURITY \\DEFINER *\//g"
 	subprocess.run(["sed", "-i", words, dump], check=True)
 	build(site, json.loads(Path(folder, "backup/settings.json").read_text()), source_sql=dump)
 	shutil.rmtree(f"{folder}/backup")
@@ -264,18 +267,12 @@ def versions_of_engine():
 	return {app: import_module(app).__version__ for app in Path("apps.txt").read_text().split()}
 
 
-def versions_of_data():
-	"""After an engine update a company's data is still of the version before, until it is migrated. The
-	company keeps a record of that. Its administrator can edit the record, so one that can't be true counts
-	as version 0, which gets migrated to be sure."""
-	recorded = dict(frappe.get_all("Installed Application", fields=["app_name", "app_version"], as_list=True))
-	engine, versions = versions_of_engine(), {}
-	for app in frappe.get_installed_apps():
-		versions[app] = "0"
-		with suppress(InvalidVersion, TypeError):
-			if Version(recorded.get(app)) <= Version(engine[app]):
-				versions[app] = recorded[app]
-	return versions
+def note_versions():
+	"""Runs after every migration. After an engine update a company's data is still of the version before, until
+	then. The note stands in the settings, because the engine's own record can be edited by the company's
+	administrator."""
+	engine = versions_of_engine()
+	update_site_config("data_versions", {app: engine[app] for app in frappe.get_installed_apps()})
 
 
 def hold_emails():
@@ -284,7 +281,7 @@ def hold_emails():
 	customer made to act on one."""
 	row = {"parent": "__default", "defkey": "suspend_email_queue"}
 	frappe.db.delete("DefaultValue", row)
-	row |= {"name": "suspend_email_queue", "parenttype": "__default", "parentfield": "system_defaults"}
+	row |= {"name": secrets.token_hex(5), "parenttype": "__default", "parentfield": "system_defaults"}
 	frappe.db.bulk_insert("DefaultValue", [*row, "defvalue"], [(*row.values(), 1)])
 	frappe.db.commit()
 	frappe.clear_cache()  # the engine remembers all defaults
@@ -323,11 +320,15 @@ def finish_jobs():
 def lost_tables(tables):
 	"""Compares the tables in the dump with what the company should have. The engine makes some of them again by
 	itself, so afterwards nobody could tell. The others are made here, empty, so that the rest works."""
-	found = [] if "__Auth" in tables else ["The table of passwords is missing."]
+	own = ("__Auth", "tabSeries", "tabSessions", "tabSingles")
+	found = [f"The engine's table {name} is missing." for name in own if name not in tables]
 	for doctype in frappe.get_all("DocType", {"issingle": 0, "is_virtual": 0}, pluck="name"):
 		if f"tab{doctype}" not in tables:
 			found.append(f"The table of {doctype} is missing.")
-			frappe.db.updatedb(doctype)
+			try:
+				frappe.db.updatedb(doctype)
+			except Exception as error:  # a form that never had a table, because the engine couldn't make it
+				found.append(f"It can't be made again: {error}")
 	return found
 
 
