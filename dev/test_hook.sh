@@ -36,3 +36,12 @@ git rm -qf dev/bad.sh; git add -A
 try accepted "good commit"
 git rm -q PROGRESS.md
 try refused "PROGRESS.md removed"
+git reset -q --hard
+
+main=$(git symbolic-ref --short HEAD)
+git checkout -qb side
+next three; git add -A
+try accepted "commit on a branch"
+git checkout -q "$main"
+if git merge -q -s ours -m merge side >/dev/null 2>&1; then echo "FAIL: a merge skipped the hook" >&2; exit 1; fi
+echo "ok: a merge with the next action unchanged: refused"

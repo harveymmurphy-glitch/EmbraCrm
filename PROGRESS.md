@@ -3,7 +3,7 @@
 ## RESUME HERE
 
 - Task: T01 (learn the framework; repository, tests, environments). Status: doing. Done in it: spec (docs/tasks/T01.md), pinned engine image, set-up script, commit hook, first tests pass.
-- Exact next action: the T01 auditor checks round 2. If it approves, tag T01-approved, run the handover test, then copy T02a from /tmp/t02a_tree. Push only after the remote is private or the owner says public is fine.
+- Exact next action: dev/test_setup.sh is running on this commit with the round 2 fixes; when it passes, ask the T01 auditor for round 3. T02a is drafted in /tmp/t02a_tree.
 - Last approved tag: none yet. Half-done since then: everything in T01.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh`; when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
 - Last test run: `dev/test_setup.sh`, 7 checks passed, and `dev/test.sh`, 9 hook cases and 4 app tests passed, 2026-12-25.
@@ -11,11 +11,11 @@
 
 ## WAITING ON ME
 
-- Since 2026-12-25: the remote is https://github.com/harveymmurphy-glitch/EmbraCrm (your words: "use ... as git repo"). Nothing is pushed yet. It is public: make it private, or say that public is what you want. Then link GitHub at https://claude.ai/customize/connectors/integration-github so that `git push` works from a session. Until then the only copies are the working session and the backup files sent in chat.
+- Since 2026-12-25: install Claude's GitHub app for EmbraCrm (https://github.com/apps/claude/installations/select_target). Until then `git push` is refused. The remote is https://github.com/harveymmurphy-glitch/EmbraCrm and stays public; your words: "let's keep it that way. I am willing to take the risk". Until the first push the only copies are the working session and the backup files sent in chat.
 - Since 2026-12-25: a WhatsApp Business account with a test number (needed at T09, approval can take 2.5 weeks).
 - Since 2026-12-25: an API account for the product's AI, with a low spending limit (needed at T10).
 - Since 2026-12-25: the name of a stand-in who will learn to restore a company alone (needed at T15).
-- Before the first customer: a lawyer's check of the open-source licences and the privacy law.
+- Before the first customer: a lawyer's check of the open-source licences and the privacy law. New question: the app builds on GPLv3 code and is now published, so may others reuse it under GPLv3?
 
 ## GATES
 

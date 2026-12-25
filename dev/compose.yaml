@@ -12,7 +12,8 @@ services:
     image: docker.io/valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
   redis-queue: *redis
   bench:
-    image: equip_core_dev
+    # A copy with another project name gets an image of its own, so it can't replace this one.
+    image: ${COMPOSE_PROJECT_NAME}
     init: true
     build:
       context: ..
@@ -24,6 +25,7 @@ services:
       db: {condition: service_healthy}
       redis-cache: {condition: service_started}
       redis-queue: {condition: service_started}
+    # Other ports are for test copies. A browser always asks port 9000 for live updates.
     ports: ["127.0.0.1:${WEB_PORT:-8000}:8000", "127.0.0.1:${LIVE_PORT:-9000}:9000"]
     healthcheck: {test: [CMD, curl, -fsH, "Host: dev.localhost", "http://localhost:8000/api/method/ping"], interval: 3s, retries: 60}
     volumes: ["sites:/home/frappe/bench/sites", "..:/home/frappe/bench/apps/equip_core"]
