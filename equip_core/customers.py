@@ -7,6 +7,8 @@ from frappe.permissions import add_permission
 
 def connect(company_name):
 	"""Runs once, when a company has got both tools."""
+	# A trade may call the CRM's organizations something else, but the ERP has a menu of this name.
+	frappe.db.delete("Translation", {"source_text": "Organization"})
 	# Read only. Without these two the engine lets every salesperson change and delete what the ERP sells.
 	for role in ("Sales User", "Sales Manager"):
 		add_permission("Item", role)
@@ -30,20 +32,26 @@ def of_deal(deal):
 	"""The deal's customer. It is made if there is none, with the rights of the system: who may win a deal may
 	not always make customers."""
 	name = deal.erpnext_customer or frappe.db.exists("Customer", {"crm_deal": deal.name})
-	if not name and deal.organization:
-		name = frappe.db.exists("Customer", {"customer_name": deal.organization})
+	client = deal.organization and frappe.get_cached_doc("CRM Organization", deal.organization)
+	person = not client or client.get("is_person")
+	if not name and client:
+		earlier = {"organization": client.name, "erpnext_customer": ("is", "set")}
+		name = frappe.db.get_value("CRM Deal", earlier, "erpnext_customer")
+	if not name and not person:
+		name = frappe.db.exists("Customer", {"customer_name": client.name})
 	if not name:
-		person = next((row.full_name for row in deal.contacts if row.is_primary), None)
-		customer = {"doctype": "Customer", "customer_name": deal.organization or person or deal.lead_name}
-		customer["customer_type"] = "Company" if deal.organization else "Individual"
-		name = frappe.get_doc(customer | {"crm_deal": deal.name}).insert(ignore_permissions=True).name
+		# Whom the deal is about comes before who called.
+		caller = next((row.full_name for row in deal.contacts if row.is_primary), None)
+		customer = {"customer_name": deal.organization or deal.lead_name or caller or deal.name}
+		customer |= {"customer_type": "Individual" if person else "Company", "crm_deal": deal.name}
+		name = frappe.get_doc({"doctype": "Customer"} | customer).insert(ignore_permissions=True).name
 	if deal.erpnext_customer != name:
 		deal.db_set("erpnext_customer", name)
 	for row in deal.contacts:
-		person = frappe.get_doc("Contact", row.contact)
-		if not person.has_link("Customer", name):
-			person.append("links", {"link_doctype": "Customer", "link_name": name})
-			person.save(ignore_permissions=True)
+		contact = frappe.get_doc("Contact", row.contact)
+		if not contact.has_link("Customer", name):
+			contact.append("links", {"link_doctype": "Customer", "link_name": name})
+			contact.save(ignore_permissions=True)
 	return name
 
 

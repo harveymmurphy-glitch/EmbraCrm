@@ -1,6 +1,10 @@
 """The operator's commands. The work is in company.py, which is loaded only when a command runs."""
 
+from pathlib import Path
+
 import click
+
+TRADES = sorted(file.stem for file in Path(__file__).with_name("trades").glob("*.json"))
 
 
 @click.command("create-company")
@@ -12,22 +16,25 @@ import click
 @click.option(
 	"--tool", "tools", required=True, multiple=True, type=click.Choice(["crm", "erp"]), help="One or both"
 )
-def create_company(site, company_name, time_zone, tools):
+@click.option("--trade", type=click.Choice(TRADES), help="Fits the CRM to this trade")
+@click.option("--examples", is_flag=True, help="Fill it with invented people, to show it to others")
+def create_company(site, company_name, time_zone, tools, trade, examples):
 	"""Make a new customer company in the United States, for example:
-	create-company abc.example.com --name "ABC Care LLC" --time-zone America/Chicago --tool crm"""
+	create-company abc.example.com --name "ABC Care LLC" --time-zone America/Chicago --tool crm --trade home-care"""
 	from equip_core import company
 
-	company.create(site, company_name, time_zone, tools)
+	company.create(site, company_name, time_zone, tools, trade, examples)
 
 
 @click.command("add-tool")
 @click.argument("site")
 @click.argument("tool", type=click.Choice(["crm", "erp"]))
-def add_tool(site, tool):
+@click.option("--trade", type=click.Choice(TRADES), help="Fits the new CRM to this trade")
+def add_tool(site, tool, trade):
 	"""Give a company the CRM or the ERP that it doesn't have yet. It is closed for some minutes."""
 	from equip_core import company
 
-	company.add_tool(site, tool)
+	company.add_tool(site, tool, trade)
 
 
 @click.command("backup-company")

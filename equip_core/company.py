@@ -38,6 +38,7 @@ from packaging.version import Version
 from rq import Queue
 
 from equip_core import brand, customers
+from equip_core import trade as trades
 
 # The tools that a customer buys, and the engine's names for them.
 APPS = {tool.lower(): app for app, tool in brand.TOOLS.items()}
@@ -49,7 +50,10 @@ CLOSED = ("maintenance_mode", "allow_reads_during_maintenance", "bench_id")
 SENDERS = ("Notification", "Webhook", "Flow Trigger", "Automation Flow")
 
 
-def create(site, company_name, time_zone, tools):
+def create(site, company_name, time_zone, tools, trade=None, examples=False):
+	check_trade(trade, tools)
+	if examples and not trade:
+		raise ClickException("The examples belong to a trade. Name one with --trade.")
 	zones = get_country_info("United States").timezones
 	if time_zone not in zones:
 		raise ClickException(f"{time_zone} isn't one of these time zones: {', '.join(zones)}")
@@ -66,18 +70,24 @@ def create(site, company_name, time_zone, tools):
 		kept = {"company_name": company_name, "mcp_gateway_url": "https://nobody.invalid"}
 		with workplace(site):
 			build(site, kept, install_apps=[*map(APPS.get, tools), "equip_core"])
-			set_up(company_name, time_zone, "erp" in tools)
+			set_up(company_name, time_zone, "erp" in tools, trade)
 			set_region()
+			if examples:
+				password = secrets.token_urlsafe(9)
+				trades.fill(trade, password)
+				frappe.db.commit()
+				echo(f"The password of its invented staff: {password}")
 			run_in(f"{site}_new", "execute", "equip_core.company.finish_jobs")
 			publish(site)
 	echo(f"{site} is ready. Its first backup starts. If that fails, run: bench backup-company {site}")
 	backup(site)
 
 
-def add_tool(site, tool):
+def add_tool(site, tool, trade=None):
 	"""Gives a company the tool that it lacks. That happens in a copy, which takes the company's place at the end.
 	Until then the company is closed, or the copy would lack what people save. Whatever fails, it opens again
 	as it was."""
+	check_trade(trade, [tool])
 	with locked(site), locked(site, ".backup", wait=600):
 		if not os.path.exists(f"{site}/site_config.json"):
 			raise ClickException(f"There is no company {site}.")
@@ -102,7 +112,9 @@ def add_tool(site, tool):
 				connect(f"{site}_new")
 				for doctype, name, values in choices:
 					frappe.get_doc(doctype, name).update(values).save()
-				set_up(settings["company_name"], frappe.get_system_settings("time_zone"), tool == "erp")
+				set_up(
+					settings["company_name"], frappe.get_system_settings("time_zone"), tool == "erp", trade
+				)
 				run_in(f"{site}_new", "execute", "equip_core.company.finish_jobs")
 				publish(site)
 		except BaseException:
@@ -250,7 +262,12 @@ def build(site, kept, **options):
 	connect(folder)
 
 
-def set_up(company_name, time_zone, books):
+def check_trade(trade, tools):
+	if trade and "crm" not in tools:
+		raise ClickException("A trade shapes a new CRM. Without one leave --trade out.")
+
+
+def set_up(company_name, time_zone, books, trade=None):
 	"""Finishes what was just installed. `books` says that the ERP is part of it. In a company that has the ERP
 	already they are the customer's, and nothing here may touch them."""
 	year = datetime.now(ZoneInfo(time_zone)).year
@@ -289,6 +306,8 @@ def set_up(company_name, time_zone, books):
 	if "crm" in tools:
 		# Or the CRM asks the first administrator what is settled here, and fills the company with examples.
 		frappe.get_doc("FCRM Settings").update({"setup_completed": 1, "currency": "USD"}).save()
+	if trade:
+		trades.apply(trade)
 	if len(tools) == 2:
 		customers.connect(company_name)
 	brand.apply()
