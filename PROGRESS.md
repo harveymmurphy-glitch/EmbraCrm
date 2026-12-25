@@ -2,11 +2,11 @@
 
 ## RESUME HERE
 
-- Task: T02a (commands to create, back up, restore and prove one customer company), from the approved spec docs/tasks/T02a.md. Status: doing. Done in it: code in equip_core/company.py and equip_core/commands.py, tests in equip_core/tests/test_company.py; all 5 steps of the test story passed in a separate copy. T02b (schedule, outside monitoring, production recipe, runbook) comes after it.
-- Exact next action: run dev/setup.sh, dev/test.sh and dev/test_setup.sh with T02a in this folder, then start its audit: four separate auditors (spec, breaker, security, lean code), because the risk is high.
+- Task: T02a (commands to create, back up, restore and prove one customer company), from the approved spec docs/tasks/T02a.md. Status: in audit. Done in it: code in equip_core/company.py and equip_core/commands.py, tests in equip_core/tests/test_company.py. T02b (schedule, outside monitoring, production recipe, runbook) comes after it.
+- Exact next action: collect the reports of the four T02a auditors (spec, breaker, security, lean code), fix their findings, and repeat until all approve. Then tag T02a-approved and write the spec of T02b.
 - Last approved tag: T01-approved (15d7041). Half-done since then: all of T02a.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh` (about 8 minutes, most of it the company commands); when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
-- Last test run: `dev/test_setup.sh`, 6 checks passed on 4a6ae49, and `dev/test.sh`, 11 hook cases and 4 app tests passed, 2026-12-25.
+- Last test run: T02a at ca86762, `dev/setup.sh` from nothing and `dev/test.sh`: 11 hook cases, 5 company steps and 4 environment tests passed, 2026-12-25. `dev/test_setup.sh` last passed on 4a6ae49 (T01).
 - Last audit: T01, separate agent, approved in round 3, 2026-12-25. The spec of T02a, separate agent, approved in round 3, 2026-12-25.
 
 ## WAITING ON ME
@@ -31,6 +31,8 @@ Stage 1, CRM
 
 - T01 done: Learn the framework; repository, tests, environments
 - T02 doing: New-customer set-up: one database each, backups, tested restore, monitoring
+  - T02a in audit: commands to create, back up, restore and prove one company
+  - T02b todo: schedule, outside monitoring, production recipe, runbook
 - T03 todo: App shell and design system
 - T04 todo: Roles, two-step sign-in, support-access rules, secrets
 - T05 todo: Privacy: consent, export, erasure, supplier list

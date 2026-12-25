@@ -15,6 +15,9 @@ Only add to this file. Decisions carry their reason. Each session adds up to thr
 - 2026-12-25 T01: while auditing, the auditor dropped the development company `dev.localhost` by mistake. It held one generated test record. `dev/setup.sh` made it again. Since then `dev/test_setup.sh` and every audit clone use their own compose project name, set with COMPOSE_PROJECT_NAME, so they can't reach the development system.
 - 2026-12-25 The remote is the public repository EmbraCrm. AGENTS.md asks for a private one; the owner was told and chose public. So nothing private may ever be committed, test data included.
 - 2026-12-25 T01 audit round 2: still open were checks that dev/test_setup.sh did not make (a half-made company, the site answering from this computer, a killed build, the certificate under any file name) and one new fault: every clone built the same image name.
+- 2026-12-25 Handover test after T01: a fresh agent with only the repository named the right task, the right next action, the last approval and what waits on the owner. It found two gaps in PROGRESS.md, now filled.
+- 2026-12-25 T02a came to about 330 lines without blank ones, not 190. What the estimate missed: running the engine's own queued jobs before a company takes its name, giving up on a silent store, clear messages, and the checks before a copy counts as good.
+- 2026-12-25 For T05: `sites/replaced/`, its locked databases and the backup stores also hold personal data, so an erasure request must reach them or their deletion date.
 
 ## Sessions
 
