@@ -3,7 +3,8 @@
 ## RESUME HERE
 
 - Task: T02a (commands to create, back up, restore and prove one customer company), from the spec docs/tasks/T02a.md. Status: last audit agreed by the owner on 2026-12-25. It works, every test passes, and all findings of four audit rounds are fixed. Done in it: code in equip_core/company.py and equip_core/commands.py, tests in equip_core/tests/test_company.py. T02b (schedule, outside monitoring, production recipe, runbook) comes after it.
-- Exact next action: the last audit of T02a: fresh agents for spec, breaker and security, at most 25 tool calls each, only on `git diff ab9a357..HEAD -- .gitattributes equip_core dev docs/tasks/T02a.md`. The owner's terms: T02a is approved unless the audit finds lost data, leaked data or a company that goes down; missing tests go on a list in docs/tasks/T02a-findings.md. Then tag T02a-approved and finish the draft docs/tasks/T02b.md.
+- The market changed: the owner wrote on 2026-12-25 "we need to make this program for US, not for India". What that means for each task is worked out in US1 and US2 on the task board. Until US2 is approved, start no task that depends on tax, Tally, WhatsApp, Hindi, prices or law.
+- Exact next action: wait for the three auditors of T02a (the last audit; spec, breaker, security; they work on `git diff ab9a357..HEAD -- .gitattributes equip_core dev docs/tasks/T02a.md` in /tmp/audit) and the auditor of the draft spec docs/tasks/T02b.md. The owner's terms: T02a is approved unless the audit finds lost data, leaked data or a company that goes down; missing tests go on a list in docs/tasks/T02a-findings.md. Then tag T02a-approved and do US1: docs/tasks/US1.md.
 - The owner's copy: he wants every file on his PC as well, in the git clone `C:\CRM-ERP`. Bring it up to date after every push, with the steps in docs/log.md under "The owner's copy". When the folder isn't connected to the session, ask him to press Pull there.
 - Last approved tag: T01-approved (15d7041). Half-done since then: all of T02a.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh` (about 8 minutes, most of it the company commands); when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
@@ -15,7 +16,9 @@
 - Since 2026-12-25: a WhatsApp Business account with a test number (needed at T09, approval can take 2.5 weeks).
 - Since 2026-12-25: an API account for the product's AI, with a low spending limit (needed at T10).
 - Since 2026-12-25: the name of a stand-in who will learn to restore a company alone (needed at T15).
-- Before the first customer: a lawyer's check of the open-source licences and the privacy law. New question: the app builds on GPLv3 code and is now published, so may others reuse it under GPLv3?
+- Before the first customer: a US lawyer's check of the open-source licences and the privacy law.
+- Since 2026-12-25: does he want the repository public? Told on 2026-12-25: competitors can read it and probably reuse it, and no licence forces it to be public.
+- Since 2026-12-25: are the buyers still equipment companies with 15 to 75 staff, now in the United States? Assumed yes, and he was told so.
 
 ## GATES
 
@@ -30,6 +33,8 @@
 Stage 1, CRM
 
 - T01 done: Learn the framework; repository, tests, environments
+- US1 todo: The system for the United States: India Compliance out; country, dollars, accounts, year and time zone in (added 2026-12-25)
+- US2 todo: The US version of the blueprint: what changes in tax, books link, messages, law, prices, competitors and in which tasks (added 2026-12-25; the owner approves it)
 - T02 doing: New-customer set-up: one database each, backups, tested restore, monitoring
   - T02a in audit: commands to create, back up, restore and prove one company
   - T02b todo: schedule, outside monitoring, production recipe, runbook
