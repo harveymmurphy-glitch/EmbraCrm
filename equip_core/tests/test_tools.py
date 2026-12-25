@@ -4,6 +4,7 @@ other way round. The tests are the steps of one story and run in order. They tak
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlparse
@@ -27,6 +28,8 @@ NAME = "Smith & Daughters Care LLC"
 WHERE = ("--time-zone", "America/Chicago")
 MAKERS = re.compile("frappe|erpnext", re.I)
 LINK = "crm.fcrm.doctype.erpnext_crm_settings.erpnext_crm_settings"
+CREATE_DEAL = "crm.fcrm.doctype.crm_deal.crm_deal.create_deal"
+OPEN = {"status": "Qualification", "deal_owner": "ann@example.com"}
 STAFF = {"ann": "Sales User", "cleo": "Sales Manager", "omar": "System Manager", "bob": "Accounts User"}
 
 
@@ -137,26 +140,31 @@ def customers():
 	return found
 
 
+def send_quotes():
+	"""For the deals that are still open."""
+	if not frappe.db.exists("Item", "Visit"):
+		item = {"doctype": "Item", "item_code": "Visit", "item_group": "Services", "is_stock_item": 0}
+		frappe.get_doc(item).insert()
+	quotes = {}
+	for deal in frappe.get_all("CRM Deal", {"status": "Qualification"}, ["name", "mobile_no"]):
+		quote = {"doctype": "Quotation", "quotation_to": "CRM Deal"}
+		quote |= {"party_name": deal.name, "crm_deal": deal.name}
+		quote |= {"items": [{"item_code": "Visit", "qty": 1, "rate": 40}]}
+		quote = frappe.get_doc(quote).insert()
+		quote.submit()
+		quotes[deal.mobile_no[-4:]] = quote.name
+	return quotes
+
+
 def order_before_the_deal_is_won():
 	"""The customer signs the quote while the deal is still open."""
 	from erpnext.selling.doctype.quotation.quotation import make_sales_order
 
-	deal = frappe.get_doc("CRM Deal", {"mobile_no": "+1 312 555 0103"})
-	frappe.get_doc(
-		{"doctype": "Item", "item_code": "Visit", "item_group": "Services", "is_stock_item": 0}
-	).insert()
-	quote = {
-		"doctype": "Quotation",
-		"quotation_to": "CRM Deal",
-		"party_name": deal.name,
-		"crm_deal": deal.name,
-	}
-	quote = frappe.get_doc(quote | {"items": [{"item_code": "Visit", "qty": 1, "rate": 40}]}).insert()
-	quote.submit()
-	order = make_sales_order(quote.name)
+	deal = frappe.db.get_value("CRM Deal", {"mobile_no": "+1 312 555 0103"})
+	order = make_sales_order(frappe.db.get_value("Quotation", {"crm_deal": deal}))
 	order.delivery_date = frappe.utils.add_days(frappe.utils.nowdate(), 7)
 	order.insert()
-	return [quote.name, order.customer, order.customer_name]
+	return [order.customer, order.customer_name]
 
 
 def keep_books():
@@ -280,9 +288,8 @@ class TestTools(UnitTestCase):
 		self.works("prove-restore", CARE)
 
 	def make_deal(self, browser, phone, **who):
-		deal = who | {"mobile_no": f"+1 312 555 {phone}", "email": f"{phone}@example.com"}
-		deal |= {"status": "Qualification", "deal_owner": "ann@example.com"}
-		call(browser, "crm.fcrm.doctype.crm_deal.crm_deal.create_deal", doc=deal)
+		deal = OPEN | who | {"mobile_no": f"+1 312 555 {phone}", "email": f"{phone}@example.com"}
+		call(browser, CREATE_DEAL, doc=deal)
 
 	def deal(self, browser, phone):
 		[deal] = call(
@@ -335,6 +342,7 @@ class TestTools(UnitTestCase):
 	def test_3_the_erp_is_added(self):
 		kept = inside("records", CARE, __name__)
 		inside("start_a_long_job", CARE, __name__)
+		self.addCleanup(Path("release").touch)  # or it keeps the only worker busy
 		while not os.path.exists("waiting"):
 			time.sleep(0.5)
 		snapshots = company.snapshots(CARE)
@@ -373,7 +381,8 @@ class TestTools(UnitTestCase):
 		self.assertEqual([app["title"] for app in call(ann, "frappe.apps.get_apps")], ["CRM", "ERP"])
 		self.win(ann, "0102")
 		self.win(cleo, "0105")
-		quote, customer, title = inside("order_before_the_deal_is_won", CARE, __name__)
+		[quote] = inside("send_quotes", CARE, __name__).values()
+		customer, title = inside("order_before_the_deal_is_won", CARE, __name__)
 		self.assertEqual(title, "John Smith")
 		self.assertEqual(call(ann, f"{LINK}.check_customer_for_quotation", quotation=quote), customer)
 		self.win(ann, "0103")
@@ -396,7 +405,32 @@ class TestTools(UnitTestCase):
 			)
 			self.assertEqual(person.delete(f"{WEB}/api/resource/Item/Visit").status_code, 403)
 
-	def test_5_the_crm_is_added_to_the_erp(self):
+		# A daughter called for her mother, and of one deal nothing is known.
+		self.make_deal(ann, "0106", first_name="Megan", last_name="Shaw", lead_name="Mary Shaw")
+		self.win(ann, "0106")
+		nameless = {"doctype": "CRM Deal", "name": call(ann, CREATE_DEAL, doc=OPEN)}
+		call(ann, "frappe.client.set_value", **nameless, fieldname="status", value="Won")
+		found = inside("customers", CARE, __name__)
+		self.assertIn(["Mary Shaw", "Individual", ["+1 312 555 0106"], 1], found)
+		self.assertIn([nameless["name"], "Individual", [], 1], found)
+
+	def test_5_two_at_once(self):
+		"""Someone wins the deal while someone else makes the order from its quote."""
+		ann, cleo = web(CARE, "ann"), web(CARE, "cleo")
+		self.make_deal(ann, "0107", first_name="Rosa", last_name="Diaz")
+		[quote] = inside("send_quotes", CARE, __name__).values()
+		held = test_company.database(CARE)
+		held.sql("select name from `tabCRM Deal` where mobile_no like '%0107' for update")
+		with ThreadPoolExecutor() as people:
+			people.submit(self.win, ann, "0107")
+			people.submit(call, cleo, f"{LINK}.check_customer_for_quotation", quotation=quote)
+			time.sleep(5)  # until both of them wait
+			held.commit()
+		held.close()
+		found = [found for found in inside("customers", CARE, __name__) if found[0] == "Rosa Diaz"]
+		self.assertEqual(found, [["Rosa Diaz", "Individual", ["+1 312 555 0107"], 1]])
+
+	def test_6_the_crm_is_added_to_the_erp(self):
 		self.works("create-company", STORE, "--name", "Smith Storage LLC", *WHERE, "--tool", "erp")
 		self.assertEqual(inside("look", STORE, __name__)["apps"], ["frappe", "erpnext", "equip_core"])
 		inside("hire", STORE, __name__)

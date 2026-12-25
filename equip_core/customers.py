@@ -33,10 +33,11 @@ def of_deal(deal):
 	if not name and deal.organization:
 		name = frappe.db.exists("Customer", {"customer_name": deal.organization})
 	if not name:
-		person = next((row.full_name for row in deal.contacts if row.is_primary), None)
-		customer = {"doctype": "Customer", "customer_name": deal.organization or person or deal.lead_name}
-		customer["customer_type"] = "Company" if deal.organization else "Individual"
-		name = frappe.get_doc(customer | {"crm_deal": deal.name}).insert(ignore_permissions=True).name
+		# Whom the deal is about comes before who called.
+		caller = next((row.full_name for row in deal.contacts if row.is_primary), None)
+		customer = {"customer_name": deal.organization or deal.lead_name or caller or deal.name}
+		customer |= {"customer_type": "Company" if deal.organization else "Individual", "crm_deal": deal.name}
+		name = frappe.get_doc({"doctype": "Customer"} | customer).insert(ignore_permissions=True).name
 	if deal.erpnext_customer != name:
 		deal.db_set("erpnext_customer", name)
 	for row in deal.contacts:
