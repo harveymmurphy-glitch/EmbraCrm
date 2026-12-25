@@ -67,3 +67,7 @@ if [ -s "${SSL_CERT_FILE:-}" ]; then
     echo "$found"; [ -z "$found" ]' >"$log" || fail "the proxy certificate is in the image"
   echo "ok: the proxy certificate is not in the image"
 fi
+
+compose down -v >"$log" 2>&1
+[ -z "$(docker volume ls -q --filter "name=^${COMPOSE_PROJECT_NAME}_")" ] || fail "down -v leaves a volume behind"
+echo "ok: down -v removes everything, backups included, so set-up can start from nothing again"

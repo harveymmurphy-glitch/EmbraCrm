@@ -3,7 +3,7 @@
 ## RESUME HERE
 
 - Task: T02a (commands to create, back up, restore and prove one customer company), from the approved spec docs/tasks/T02a.md. Status: in audit. Done in it: code in equip_core/company.py and equip_core/commands.py, tests in equip_core/tests/test_company.py. T02b (schedule, outside monitoring, production recipe, runbook) comes after it.
-- Exact next action: run `dev/test_setup.sh`, then audit round 3 of T02a (four fresh auditors: spec, breaker, security, lean code). They check that every finding in docs/tasks/T02a-findings.md is gone, then look for new ones. Fix until all approve, tag T02a-approved, then write the spec of T02b.
+- Exact next action: see that `dev/test_setup.sh` passes (its last run found that `down -v` left the backup volume behind, fixed since), then audit round 3 of T02a (four fresh auditors: spec, breaker, security, lean code). They check that every finding in docs/tasks/T02a-findings.md is gone, then look for new ones. Fix until all approve, tag T02a-approved, then write the spec of T02b.
 - Last approved tag: T01-approved (15d7041). Half-done since then: all of T02a.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh` (about 8 minutes, most of it the company commands); when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
 - Last test run: all app tests (7 company steps, 5 environment tests) on the commit that wrote this line, 2026-12-25. Also 22 runs with one behaviour of company.py taken away each: every one was noticed. `dev/test.sh` as a whole last passed on 80c4ca0, `dev/test_setup.sh` on 1752734.

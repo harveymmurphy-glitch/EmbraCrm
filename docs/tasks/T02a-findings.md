@@ -33,3 +33,4 @@ Every finding is fixed. After the arrow: the step of `equip_core/tests/test_comp
 - Spec 8: no test saw a `create-company` that ends well with its first backup, a financial year that contains today, or a failed backup that cleans up → 1 and 2.
 - Breaker 1: Ctrl-C while the copy's queued jobs ran counted as "done", and the live company was replaced → 4.
 - Breaker 2: a disk that fills just before the swap took the live company down → 4.
+- Found by `dev/test_setup.sh`: `docker compose down -v` left the backups behind, so a developer who started from nothing could not set up again → `dev/test_setup.sh`.

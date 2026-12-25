@@ -36,7 +36,7 @@ services:
   # has no way to the outside, whatever a restored company tries to send.
   ops:
     <<: *bench
-    profiles: [ops]
+    scale: 0 # "up" doesn't start it, "run" does. A profile would do that too, but then "down -v" forgets the backups.
     ports: []
     healthcheck: {disable: true}
     environment:
