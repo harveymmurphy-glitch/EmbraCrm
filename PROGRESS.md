@@ -3,10 +3,10 @@
 ## RESUME HERE
 
 - Task: T02a (commands to create, back up, restore and prove one customer company), from the approved spec docs/tasks/T02a.md. Status: in audit. Done in it: code in equip_core/company.py and equip_core/commands.py, tests in equip_core/tests/test_company.py. T02b (schedule, outside monitoring, production recipe, runbook) comes after it.
-- Exact next action: push `main` with its tags to EmbraCrm. Then in `equip_core/tests/test_company.py`, step 5, a proof has become so fast that no request to the copy gets a 503 any more, only 500. Fix that check, run the story, then take the behaviours that are new since audit round 4 away one at a time to see that the tests notice. All findings of round 4 are fixed in the code already (docs/tasks/T02a-findings.md).
+- Exact next action: take the behaviours that are new since audit round 4 away one at a time (a script outside the repository) to see that the tests notice, then run `dev/test_setup.sh`. After that T02a waits for the owner, because "something of the customer's acts in a copy" was found in three rounds (AGENTS.md section 7): see WAITING ON ME.
 - Last approved tag: T01-approved (15d7041). Half-done since then: all of T02a.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh` (about 8 minutes, most of it the company commands); when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
-- Last test run: all app tests on the commit that wrote this line, 2026-12-25: 7 of 8 company steps and all 6 environment tests passed, step 5 failed at the check named above. `dev/test.sh` as a whole last passed on ab9a357 (by two auditors), `dev/test_setup.sh` on 1a6a5b8.
+- Last test run: all app tests (8 company steps, 6 environment tests) passed on the commit that wrote this line, 2026-12-25. `dev/test.sh` as a whole last passed on ab9a357 (by two auditors), `dev/test_setup.sh` on 1a6a5b8.
 - Last audit: T02a round 4, four separate agents, 2026-12-25: lean code approved, spec, breaker and security rejected. Last approval: T01, separate agent, round 3, 2026-12-25.
 
 ## WAITING ON ME

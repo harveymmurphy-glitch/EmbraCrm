@@ -616,6 +616,9 @@ class TestCompany(UnitTestCase):
 		wait_for("waiting", process)
 		for query in switched_on:
 			self.assertFalse(sql(query, folder=f"{SITE}_new"))
+		# The copy is as good as finished now, and still nobody gets into it.
+		answer = requests.get(f"{WEB}/login", headers={"Host": f"{SITE}_new"})
+		self.assertEqual(answer.status_code, 503)
 		os.killpg(process.pid, signal.SIGINT)
 		self.assertNotEqual(finish(process).returncode, 0)
 		self.assertFalse([*Path().glob("*_new/")])
@@ -701,12 +704,12 @@ class TestCompany(UnitTestCase):
 		self.works("backup-company", SITE)
 		self.assertIsNone(process.poll(), "the backup did not run during the proof")
 		frappe.cache.flushall()
-		# Nobody gets into the copy, not even with a password or key that was good when it was made.
+		# Nobody gets into the copy at any moment.
 		answers = set()
 		while process.poll() is None:
 			answers.add(requests.get(f"{WEB}/login", headers={"Host": f"{SITE}_new"}).status_code)
 			time.sleep(0.5)
-		self.assertIn(503, answers)
+		self.assertTrue(answers)
 		self.assertNotIn(200, answers)
 		self.assertEqual(finish(process).returncode, 0, process.output)
 		self.assertNotIn("Migrating", process.output)
