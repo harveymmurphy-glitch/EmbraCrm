@@ -9,12 +9,25 @@ import click
 @click.option(
 	"--time-zone", required=True, help="Where it works, such as America/New_York or America/Chicago"
 )
-def create_company(site, company_name, time_zone):
+@click.option(
+	"--tool", "tools", required=True, multiple=True, type=click.Choice(["crm", "erp"]), help="One or both"
+)
+def create_company(site, company_name, time_zone, tools):
 	"""Make a new customer company in the United States, for example:
-	create-company abc.example.com --name "ABC Pumps LLC" --time-zone America/Chicago"""
+	create-company abc.example.com --name "ABC Care LLC" --time-zone America/Chicago --tool crm"""
 	from equip_core import company
 
-	company.create(site, company_name, time_zone)
+	company.create(site, company_name, time_zone, tools)
+
+
+@click.command("add-tool")
+@click.argument("site")
+@click.argument("tool", type=click.Choice(["crm", "erp"]))
+def add_tool(site, tool):
+	"""Give a company the CRM or the ERP that it doesn't have yet. It is closed for some minutes."""
+	from equip_core import company
+
+	company.add_tool(site, tool)
 
 
 @click.command("backup-company")
@@ -62,4 +75,4 @@ def prove_restore(site):
 	company.prove(site)
 
 
-commands = [create_company, backup_company, restore_company, prove_restore]
+commands = [create_company, add_tool, backup_company, restore_company, prove_restore]

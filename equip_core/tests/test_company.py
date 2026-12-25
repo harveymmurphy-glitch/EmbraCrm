@@ -34,7 +34,7 @@ NEW = f"{SITE}_new/site_config.json"
 # The worker imports this file too, and there the operator's secrets are missing on purpose.
 ROOT_PASSWORD = os.environ.get("DB_ROOT_PASSWORD")
 NAME = "Smith & Sons Pumps LLC"
-CREATE = ("create-company", SITE, "--name", NAME, "--time-zone", "America/Chicago")
+CREATE = ("create-company", SITE, "--name", NAME, "--time-zone", "America/Chicago", "--tool", "erp")
 WEB = os.environ.get("WEB_SERVER")
 PASSWORD = "Gusher-42-pump"
 # The engine deletes every line of a dump that holds these words.
@@ -103,9 +103,9 @@ def kill(process):
 	process.wait()
 
 
-def inside(function, site=SITE):
-	"""Runs a function of this file inside a company and returns its answer."""
-	done = finish(start("--site", site, "execute", f"{__name__}.{function}"))
+def inside(function, site=SITE, module=__name__):
+	"""Runs a function of a test file inside a company and returns its answer."""
+	done = finish(start("--site", site, "execute", f"{module}.{function}"))
 	if done.returncode:
 		raise AssertionError(done.output)
 	return json.loads(done.output.strip().splitlines()[-1]) if done.output.strip() else None
@@ -343,8 +343,8 @@ def erase():
 		shutil.rmtree(folder, ignore_errors=True)
 	for file in ("release", "waiting"):
 		Path(file).unlink(missing_ok=True)
-	for site in (SITE, "broken.test.localhost"):
-		shutil.rmtree(Path(os.environ["RESTIC_REPOSITORY"], site), ignore_errors=True)
+	for store in Path(os.environ["RESTIC_REPOSITORY"]).glob("*.test.localhost"):
+		shutil.rmtree(store)
 
 
 class TestCompany(UnitTestCase):
@@ -384,7 +384,7 @@ class TestCompany(UnitTestCase):
 
 	def labels(self, **older):
 		versions = company.versions_of_engine() | older
-		return sorted(f"{app}={version}" for app, version in versions.items())
+		return sorted(f"{app}={version}" for app, version in versions.items() if app != "crm")
 
 	def test_0_password_is_random_and_never_shown(self):
 		shown = io.StringIO()
@@ -419,7 +419,7 @@ class TestCompany(UnitTestCase):
 			"workplace",
 			"build",
 			"set_up",
-			"note_versions",
+			"set_region",
 			"run_in",
 			"publish",
 		)
@@ -432,7 +432,7 @@ class TestCompany(UnitTestCase):
 		):
 			did["snapshots"].return_value = None
 			did["backup"].side_effect = KeyboardInterrupt
-			company.create("new.test.localhost", "X", "America/Chicago")
+			company.create("new.test.localhost", "X", "America/Chicago", ["crm"])
 		did["publish"].assert_called_once_with("new.test.localhost")
 		self.assertIn("is ready", shown.getvalue())
 		self.assertIn("bench backup-company new.test.localhost", shown.getvalue())
@@ -494,9 +494,10 @@ class TestCompany(UnitTestCase):
 			with company.locked(longest, kind):
 				os.remove(f"{longest}{kind}.lock")
 		wrong = ("create-company", "wrong.test.localhost", "--name", "X")
-		self.refused("Missing option '--time-zone'", *wrong)
+		self.refused("Missing option '--time-zone'", *wrong, "--tool", "erp")
 		for zone in ("Europe/London", "America/Nowhere", "Chicago"):
-			self.refused(f"{zone} isn't one of these time zones: America/", *wrong, "--time-zone", zone)
+			reason = f"{zone} isn't one of these time zones: America/"
+			self.refused(reason, *wrong, "--tool", "erp", "--time-zone", zone)
 		self.refused("store doesn't answer", *wrong, *CREATE[4:], RESTIC_REPOSITORY="/dev/null")
 		self.assertFalse([*Path().glob("wrong*/")])
 

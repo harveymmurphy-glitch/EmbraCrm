@@ -22,6 +22,7 @@ import frappe
 import requests
 from click import ClickException, echo
 from filelock import FileLock, Timeout
+from frappe.core.doctype.installed_applications.installed_applications import update_installed_apps_order
 from frappe.database import drop_user_and_database
 from frappe.database.mariadb.setup_db import get_root_connection
 from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
@@ -36,6 +37,10 @@ from frappe.utils.scheduler import enable_scheduler
 from packaging.version import Version
 from rq import Queue
 
+from equip_core import brand
+
+# The tools that a customer buys, and the engine's names for them.
+APPS = {tool.lower(): app for app, tool in brand.TOOLS.items()}
 NAME = re.compile(r"(?=.{1,80}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*")
 # With these settings the web server refuses a company, nothing is scheduled in it, and the jobs that the
 # engine queues for it wait in queues of its own, where only finish_jobs() finds them.
@@ -44,7 +49,7 @@ CLOSED = ("maintenance_mode", "allow_reads_during_maintenance", "bench_id")
 SENDERS = ("Notification", "Webhook", "Flow Trigger", "Automation Flow")
 
 
-def create(site, company_name, time_zone):
+def create(site, company_name, time_zone, tools):
 	zones = get_country_info("United States").timezones
 	if time_zone not in zones:
 		raise ClickException(f"{time_zone} isn't one of these time zones: {', '.join(zones)}")
@@ -57,47 +62,85 @@ def create(site, company_name, time_zone):
 		if store is None:
 			restic(site, "init", check=True)
 		with workplace(site):
-			build(site, {}, install_apps=["equip_core"])
-			set_up(company_name, time_zone)
-			note_versions()
+			# The name is kept, because the ERP needs it even if it comes later.
+			build(site, {"company_name": company_name}, install_apps=[*map(APPS.get, tools), "equip_core"])
+			set_up(company_name, time_zone, "erp" in tools)
+			set_region()
 			run_in(f"{site}_new", "execute", "equip_core.company.finish_jobs")
 			publish(site)
 	echo(f"{site} is ready. Its first backup starts. If that fails, run: bench backup-company {site}")
 	backup(site)
 
 
-def backup(site):
-	"""Takes one snapshot. The database goes first, so a file that is added meanwhile does no harm. One that
-	is deleted in these seconds will be reported as missing."""
-	with locked(site, ".backup"):
+def add_tool(site, tool):
+	"""Gives a company the tool that it lacks. Meanwhile it is closed, or work could be saved after the snapshot
+	that a restore would lose. No other backup may run either: it would show a company that is half made."""
+	with locked(site), locked(site, ".backup", wait=600):
 		if not os.path.exists(f"{site}/site_config.json"):
 			raise ClickException(f"There is no company {site}.")
 		connect(site)
-		kept = {k: v for k, v in settings_of(site).items() if not k.startswith("db_")}
-		# Without the note nobody knows, so a restore will migrate.
-		labels = ",".join(map("=".join, kept.get("data_versions", {"frappe": "0"}).items()))
-		# restic encrypts. The engine would do it a second time if the company ticked that box.
-		frappe.local.system_settings = frappe.get_doc("System Settings").update({"encrypt_backup": 0})
-		folder = Path(site, "backup")
+		if APPS[tool] in frappe.get_installed_apps():
+			echo(f"{site} has the {tool.upper()} already.")
+			return
+		settings = settings_of(site)
+		# While open.json is there, the next command opens the company again, even after a kill.
+		write_settings(f"{site}/open.json", settings)
 		try:
-			# ignore_conf, or the engine leaves out the tables that a "backup" setting names.
-			packed = new_backup(
-				ignore_files=True, ignore_conf=True, force=True, backup_path=str(folder)
-			).backup_path_db
-			# Plain, because a compressed dump changes everywhere and would be stored in full each time.
-			with gzip.open(packed) as source, open(folder / "db.sql", "wb") as target:
-				shutil.copyfileobj(source, target)
-			(folder / "settings.json").write_text(json.dumps(kept))
-			paths = [
-				"backup/db.sql",
-				"backup/settings.json",
-				"public",
-				"private",
-				"--exclude=private/backups",
-			]
-			restic(site, "backup", *paths, "--host", site, "--tag", labels, cwd=site, check=True)
-		finally:
-			shutil.rmtree(folder, ignore_errors=True)
+			write_settings(f"{site}/site_config.json", settings | closed(settings["db_name"]))
+			echo(f"{site} closes. It takes a minute until every web process knows.")
+			time.sleep(60)
+			take_snapshot(site)
+			[*_, last] = snapshots(site)
+		except BaseException:
+			os.rename(f"{site}/open.json", f"{site}/site_config.json")
+			raise
+		os.remove(f"{site}/open.json")
+		way_back = f"bench restore-company {site} --snapshot {last['short_id']} --replace"
+		echo(f"If this stops before the end, {site} stays closed. Then run: {way_back}")
+		run_in(site, "install-app", APPS[tool])
+		connect(site)
+		set_up(settings["company_name"], frappe.get_system_settings("time_zone"), tool == "erp")
+		run_in(site, "execute", "equip_core.company.finish_jobs")
+		write_settings(f"{site}/site_config.json", opened(site))
+	echo(f"{site} has the {tool.upper()} now.")
+
+
+def backup(site):
+	with locked(site, ".backup"):
+		if not os.path.exists(f"{site}/site_config.json"):
+			raise ClickException(f"There is no company {site}.")
+		take_snapshot(site)
+
+
+def take_snapshot(site):
+	"""The database goes first, so a file that is added meanwhile does no harm. One that is deleted in these
+	seconds will be reported as missing."""
+	connect(site)
+	kept = {k: v for k, v in settings_of(site).items() if not k.startswith("db_")}
+	# Without the note nobody knows, so a restore will migrate.
+	labels = ",".join(map("=".join, kept.get("data_versions", {"frappe": "0"}).items()))
+	# restic encrypts. The engine would do it a second time if the company ticked that box.
+	frappe.local.system_settings = frappe.get_doc("System Settings").update({"encrypt_backup": 0})
+	folder = Path(site, "backup")
+	try:
+		# ignore_conf, or the engine leaves out the tables that a "backup" setting names.
+		packed = new_backup(
+			ignore_files=True, ignore_conf=True, force=True, backup_path=str(folder)
+		).backup_path_db
+		# Plain, because a compressed dump changes everywhere and would be stored in full each time.
+		with gzip.open(packed) as source, open(folder / "db.sql", "wb") as target:
+			shutil.copyfileobj(source, target)
+		(folder / "settings.json").write_text(json.dumps(kept))
+		paths = [
+			"backup/db.sql",
+			"backup/settings.json",
+			"public",
+			"private",
+			"--exclude=private/backups",
+		]
+		restic(site, "backup", *paths, "--host", site, "--tag", labels, cwd=site, check=True)
+	finally:
+		shutil.rmtree(folder, ignore_errors=True)
 
 
 def restore(site, snapshot, replace, accept_damage):
@@ -184,8 +227,7 @@ def build(site, kept, **options):
 	folder, database = f"{site}_new", f"_{secrets.token_hex(8)}"
 	os.makedirs(folder, exist_ok=True)
 	own = {"db_name": database, "db_user": database, "db_password": secrets.token_urlsafe(24)}
-	closed = dict(zip(CLOSED, (1, 0, database), strict=True))
-	write_settings(f"{folder}/site_config.json", kept | own | closed | {"db_type": "mariadb"})
+	write_settings(f"{folder}/site_config.json", kept | own | closed(database) | {"db_type": "mariadb"})
 	enter(folder)
 	_new_site(
 		database,
@@ -200,8 +242,11 @@ def build(site, kept, **options):
 	connect(folder)
 
 
-def set_up(company_name, time_zone):
+def set_up(company_name, time_zone, books):
+	"""Finishes what was just installed. `books` says that the ERP is part of it. In a company that has the ERP
+	already they are the customer's, and nothing here may touch them."""
 	year = datetime.now(ZoneInfo(time_zone)).year
+	# The engine does this only for what hasn't had it yet.
 	result = setup_complete(
 		{
 			"language": "English",
@@ -214,29 +259,52 @@ def set_up(company_name, time_zone):
 			"fy_end_date": f"{year}-12-31",
 		}
 	)
-	if result["status"] != "ok" or not frappe.db.exists("Company", company_name):
+	if result["status"] != "ok" or (books and not frappe.db.exists("Company", company_name)):
 		raise ClickException(f"The books of {company_name!r} could not be made. Check its legal name.")
-	for settings, values in {
-		"System Settings": {"date_format": "mm/dd/yyyy"},
-		"Print Settings": {"pdf_page_size": "Letter"},
-		"Stock Settings": {"stock_uom": "Unit"},
-		"Accounts Settings": {"enable_immutable_ledger": 1},
-	}.items():
-		frappe.get_doc(settings).update(values).save()
+	if books:
+		frappe.get_doc("Stock Settings").update({"stock_uom": "Unit"}).save()
+		frappe.get_doc("Accounts Settings").update({"enable_immutable_ledger": 1}).save()
+		# The engine makes up three sales taxes for every company of the United States and puts one of them,
+		# 6%, on each new quote, whatever the state.
+		for kind in (
+			"Sales Taxes and Charges Template",
+			"Purchase Taxes and Charges Template",
+			"Item Tax Template",
+		):
+			for name in frappe.get_all(kind, pluck="name"):
+				frappe.delete_doc(kind, name)
+		for name in frappe.get_all("Account", {"account_name": ("like", "ST %")}, pluck="name"):
+			frappe.delete_doc("Account", name)
+	tools = sorted(set(APPS.values()) & set(frappe.get_installed_apps()))
+	# Always the same order, whichever came first, and ours last, so that it has the last word.
+	update_installed_apps_order([*tools, "frappe", "equip_core"])
+	brand.apply()
+	if "crm" in tools:
+		# Or the CRM asks the first administrator what is settled here, and fills the company with examples.
+		frappe.get_doc("FCRM Settings").update({"setup_completed": 1, "currency": "USD"}).save()
+	if len(tools) == 2:
+		# A won deal makes the customer, and a quote can start from a deal.
+		frappe.get_doc("CRM Settings").update({"enable_frappe_crm_data_synchronization": 1}).save()
+		won = frappe.db.get_value("CRM Deal Status", {"type": "Won"})
+		link = {"enabled": 1, "erpnext_company": company_name}
+		link |= {"create_customer_on_status_change": 1, "deal_status": won}
+		frappe.get_doc("ERPNext CRM Settings").update(link).save()
+	frappe.db.commit()
+	note_versions()
+
+
+def set_region():
+	"""What a new company of the United States begins with. From then on these are the customer's settings."""
+	settings = {
+		"date_format": "mm/dd/yyyy",
+		"enable_mcp": 0,  # the engine's door for outside AI programs, which it leaves open
+		"enable_onboarding": 0,  # a tour of the engine under its own name
+	}
+	frappe.get_doc("System Settings").update(settings).save()
+	frappe.get_doc("Print Settings").update({"pdf_page_size": "Letter"}).save()
 	# Until now the engine counted in Indian time. So these jobs seem to come from the future, and none of them,
 	# not even the one that sends email, would run for half a day.
 	frappe.db.sql("update `tabScheduled Job Type` set creation = %s", now_datetime())
-	# The engine makes up three sales taxes for every company of the United States and puts one of them, 6%, on
-	# each new quote, whatever the state.
-	for kind in (
-		"Sales Taxes and Charges Template",
-		"Purchase Taxes and Charges Template",
-		"Item Tax Template",
-	):
-		for name in frappe.get_all(kind, pluck="name"):
-			frappe.delete_doc(kind, name)
-	for name in frappe.get_all("Account", {"account_name": ("like", "ST %")}, pluck="name"):
-		frappe.delete_doc("Account", name)
 	frappe.db.commit()
 
 
@@ -351,9 +419,10 @@ def lost_tables(tables):
 
 def problems(folder):
 	found = []
-	difference = frappe.db.sql("select round(sum(debit) - sum(credit), 2) from `tabGL Entry`")[0][0]
-	if difference:
-		found.append(f"Debits and credits differ by {difference}.")
+	if "erpnext" in frappe.get_installed_apps():
+		difference = frappe.db.sql("select round(sum(debit) - sum(credit), 2) from `tabGL Entry`")[0][0]
+		if difference:
+			found.append(f"Debits and credits differ by {difference}.")
 	for row in frappe.db.sql("select * from `__Auth` where encrypted = 1", as_dict=True):
 		try:
 			decrypt(row.password)
@@ -370,8 +439,7 @@ def publish(site):
 	renames are left, which need no room on the disk and are never half done."""
 	folder = f"{site}_new"
 	with locked(site, ".backup", wait=600):
-		opened = {k: v for k, v in settings_of(folder).items() if k not in CLOSED}
-		write_settings(f"{folder}/open.json", opened)
+		write_settings(f"{folder}/open.json", opened(folder))
 		if os.path.exists(site):
 			retire(site)
 		os.rename(folder, site)
@@ -459,6 +527,14 @@ def connect(folder):
 
 def settings_of(folder):
 	return json.loads(Path(folder, "site_config.json").read_text())
+
+
+def closed(database):
+	return dict(zip(CLOSED, (1, 0, database), strict=True))
+
+
+def opened(folder):
+	return {k: v for k, v in settings_of(folder).items() if k not in CLOSED}
 
 
 def write_settings(path, settings):

@@ -37,7 +37,7 @@ for f in apps.txt common_site_config.json; do mv "sites/$f" . && ln -s "../$f" "
 rm -rf ~/.cache
 SH
 COPY --from=docker.io/restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a /usr/bin/restic /usr/local/bin/restic
-# The volume for backups takes its owner from this folder.
-RUN mkdir ~/backups
+# The volume for backups takes its owner from the first folder. The link lets the web server find our logos.
+RUN mkdir ~/backups && ln -s ~/bench/apps/equip_core/equip_core/public ~/bench/assets/equip_core
 WORKDIR /home/frappe/bench
 CMD ["bench", "start"]
