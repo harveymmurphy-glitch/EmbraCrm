@@ -139,7 +139,7 @@ def uses_database(name: str) -> bool:
 @contextmanager
 def locked(site, kind="", wait=0):
 	if not NAME.fullmatch(site):
-		raise ClickException(f"{site} can't be a company name. Use a web address such as abc.example.in")
+		raise ClickException(f"{site} can't be a company name. Use a web address such as abc.example.com")
 	try:
 		lock = FileLock(f"{site}{kind}.lock").acquire(timeout=wait)
 	except Timeout:
@@ -337,7 +337,7 @@ def finish_jobs():
 def lost_tables(tables):
 	"""Compares the tables in the dump with what the company should have. The engine makes some of them again by
 	itself, so afterwards nobody could tell. The others are made here, empty, so that the rest works."""
-	own = ("__Auth", "tabSeries", "tabSessions", "tabSingles")
+	own = ("__Auth", "tabSeries", "tabSessions")
 	found = [f"The engine's table {name} is missing." for name in own if name not in tables]
 	for doctype in frappe.get_all("DocType", {"issingle": 0, "is_virtual": 0}, pluck="name"):
 		if f"tab{doctype}" not in tables:

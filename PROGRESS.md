@@ -2,14 +2,14 @@
 
 ## RESUME HERE
 
-- Task: US1 (the system for the United States instead of India), from the spec docs/tasks/US1.md. Built: India Compliance is out, `create-company` makes a US company. Before it, T02a (commands to create, back up, restore and prove one customer company) went through its last audit: rejected for four faults, all fixed with tests, not checked again yet.
-- The market changed: the owner wrote on 2026-12-25 "we need to make this program for US, not for India". What that means for each task is worked out in US1 and US2 on the task board. Until US2 is approved, start no task that depends on tax, Tally, WhatsApp, Hindi, prices or law.
-- Exact next action: wait for the auditor of T02a's fixes and US1 (his copy is commit 28b57d7 or older; the fix for jobs dated in Indian time came after it). Fix what blocks, run `dev/test.sh`, tag T02a-approved and US1-approved. Then T02b: its spec, docs/tasks/T02b.md, has the findings of round 2 in it and needs a short third look by a fresh agent before it is built, tests first.
+- Task: T02b (backups by themselves, a second store, monthly proofs, an alarm from outside), from the spec docs/tasks/T02b.md. Nothing of it is built. The two tasks before it are approved: T02a (commands to create, back up, restore and prove one customer company) and US1 (the system for the United States instead of India).
+- The market changed: the owner wrote on 2026-12-25 "we need to make this program for US, not for India". What that means for each task stands in docs/blueprint/6-united-states.md, a draft until he approves it. Until then start no task that depends on tax, the link to the books, messages, language, prices or law.
+- Exact next action: the spec docs/tasks/T02b.md has the findings of two audit rounds in it; a third, short look by a fresh agent is under way (at most 6 tool calls: are the 8 findings of round 2 cured, does the new order of work have a hole). Take in what blocks, then build T02b, tests first.
 - The owner's copy: he wants every file on his PC as well, in the git clone `C:\CRM-ERP`. Bring it up to date after every push, with the steps in docs/log.md under "The owner's copy". When the folder isn't connected to the session, ask him to press Pull there.
-- Last approved tag: T01-approved (15d7041). Half-done since then: all of T02a.
+- Last approved: T02a-approved and US1-approved, both on the commit "T02a and US1 approved" of 2026-12-26. Nothing is half-done since then except the spec of T02b.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh` (about 8 minutes, most of it the company commands); when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
-- Last test run, 2026-12-25: on the US system, set up from nothing in 2 minutes with the engine built before, `dev/test.sh` passed (12 hook cases, 8 company steps, 6 environment tests; 7 minutes). `dev/test_setup.sh` passed on c6240d2 (6 minutes). In checks outside the repository about 70 behaviours of company.py were taken away one at a time; the tests notice every one, some only after they were sharpened.
-- Last audit: T02a, the last one the owner agreed to, three separate agents, 2026-12-25: rejected, four faults, now fixed. T02b's spec, a separate agent, 2026-12-25: rejected, 11 findings, now in the spec. Last approval: T01, separate agent, round 3, 2026-12-25.
+- Last test run, 2026-12-26: `dev/test.sh` passed on the approved code (12 hook cases, 8 company steps, 6 environment tests; 7 minutes). `dev/test_setup.sh` passed on 9a0e9f9 (5 minutes). The tests of company.py notice every one of about 80 behaviours that were taken away one at a time.
+- Last audit: T02a's last fixes and US1, one fresh separate agent, 2026-12-26: T02a approved; US1 approved after one word was changed. T02b's spec, separate agents, 2026-12-25: rejected twice (11 and 8 findings, all taken in).
 
 ## WAITING ON ME
 
@@ -33,11 +33,12 @@
 Stage 1, CRM
 
 - T01 done: Learn the framework; repository, tests, environments
-- US1 doing (built, to be audited): The system for the United States: India Compliance out; country, dollars, accounts, year and time zone in (added 2026-12-25)
+- US1 done: The system for the United States: India Compliance out; country, dollars, accounts, year and time zone in (added 2026-12-25)
 - US2 doing (draft written, waits for the owner): The US version of the blueprint: what changes in tax, books link, messages, law, prices, competitors and in which tasks (added 2026-12-25; the owner approves it)
 - T02 doing: New-customer set-up: one database each, backups, tested restore, monitoring
-  - T02a in audit: fixes of the last audit to be checked; commands to create, back up, restore and prove one company
-  - T02b todo: schedule, outside monitoring, production recipe, runbook
+  - T02a done: commands to create, back up, restore and prove one company
+  - T02b doing (spec only): automatic backups, second store, monthly proofs, outside monitoring
+  - T02c todo: production recipe, updates, runbook
 - T03 todo: App shell and design system
 - T04 todo: Roles, two-step sign-in, support-access rules, secrets
 - T05 todo: Privacy: consent, export, erasure, supplier list
@@ -120,4 +121,6 @@ Stage 5, Agents, Gulf
 
 - 33 JavaScript packages of ERPNext's `islands` folder have no lock file upstream, so they are resolved at build time, not pinned.
 - `git cherry-pick` skips the commit hook by git's own design.
-- Tags can't be pushed from the cloud workspace (403). Approved commits: T01 = 15d7041.
+- Tags can't be pushed from the cloud workspace (403). Approved commits: T01 = 15d7041; T02a and US1 = see "Last approved".
+- Before any customer gets the role System Manager (T04): the engine lets it run any function as a scheduled job, and so reach other companies' queues. See the end of docs/tasks/T02a-findings.md.
+- Raise `__version__` in equip_core/__init__.py whenever our app gains data (forms, fields, patches), or a restore won't migrate an older backup. T02c will enforce it.

@@ -72,3 +72,13 @@ Not blocking, still open:
 - A lost number sequence (`create sequence`) isn't noticed. A Property Setter that sorts the File list by a field that is gone stops the proof (administrator, on purpose). A snapshot tag without "=" stops the restore. An older snapshot can still be held up by the customer's own rules, as in any engine update.
 - Tests missing: an undamaged snapshot of the engine's own versions going live (done by hand by two auditors: 820 tables equal); the ten-minute limit of the wait for a backup; the trap of step 5 springs for one kind of record only.
 - Cache entries of deleted copies stay in the cache server (3 MB after 25 copies).
+
+**The check of those fixes, together with US1, on 9a0e9f9.** One fresh auditor. T02a approved. US1 rejected for one word, an Indian web address in an error message; changed, and found by no search any more. He took nine new behaviours away one at a time, and a test failed for each. Then he brought back a company full of odd forms, names and texts, and one with invoices, payments and cancellations; the books were equal to the cent.
+
+Not blocking, still open:
+
+- **For T04, before a customer gets the role System Manager:** the engine lets that role register any function without arguments as a scheduled job. Shown: one company's administrator emptied the job queue of another company that way (`frappe.utils.doctor.purge_pending_jobs`). He can also make the version note of his own company newer than it is. Accepting only the functions that the apps' hooks name closes both.
+- For T02b: a form without a table fails every proof until somebody deletes the form, so the alarm must say so. A lost table of number series or sessions is reported but not made again.
+- For T02c: before an engine update, look for own fields on the engine's forms whose default can't be stored; they stop the migration, live and in a copy.
+- For T08: the button "Create Tax Template" on the company form brings the invented taxes back. New companies round half to even (6% of 10.75 is 0.64); check what the states want. No default account is set for deferred revenue and for advances, although the chart has them.
+- Tests missing, all done by hand: an older snapshot with such a form, the migration of a live company killed half-way, a fiscal year made on New Year's Eve in the company's own time zone.
