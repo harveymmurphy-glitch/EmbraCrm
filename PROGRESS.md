@@ -3,7 +3,7 @@
 ## RESUME HERE
 
 - Task: T02a (commands to create, back up, restore and prove one customer company), from the approved spec docs/tasks/T02a.md. Status: in audit. Done in it: code in equip_core/company.py and equip_core/commands.py, tests in equip_core/tests/test_company.py. T02b (schedule, outside monitoring, production recipe, runbook) comes after it.
-- Exact next action: in `equip_core/tests/test_company.py`, step 5, a proof has become so fast that no request to the copy gets a 503 any more, only 500. Fix that check, run the story, then take the behaviours that are new since audit round 4 away one at a time to see that the tests notice. All findings of round 4 are fixed in the code already (docs/tasks/T02a-findings.md).
+- Exact next action: push `main` with its tags to EmbraCrm. Then in `equip_core/tests/test_company.py`, step 5, a proof has become so fast that no request to the copy gets a 503 any more, only 500. Fix that check, run the story, then take the behaviours that are new since audit round 4 away one at a time to see that the tests notice. All findings of round 4 are fixed in the code already (docs/tasks/T02a-findings.md).
 - Last approved tag: T01-approved (15d7041). Half-done since then: all of T02a.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh` (about 8 minutes, most of it the company commands); when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
 - Last test run: all app tests on the commit that wrote this line, 2026-12-25: 7 of 8 company steps and all 6 environment tests passed, step 5 failed at the check named above. `dev/test.sh` as a whole last passed on ab9a357 (by two auditors), `dev/test_setup.sh` on 1a6a5b8.
@@ -11,7 +11,6 @@
 
 ## WAITING ON ME
 
-- Since 2026-12-25: install Claude's GitHub app for EmbraCrm (https://github.com/apps/claude/installations/select_target). Until then `git push` is refused. The remote is https://github.com/harveymmurphy-glitch/EmbraCrm and stays public; your words: "let's keep it that way. I am willing to take the risk". Until the first push the only copies are the working session and the backup files sent in chat.
 - Since 2026-12-25: a WhatsApp Business account with a test number (needed at T09, approval can take 2.5 weeks).
 - Since 2026-12-25: an API account for the product's AI, with a low spending limit (needed at T10).
 - Since 2026-12-25: the name of a stand-in who will learn to restore a company alone (needed at T15).
