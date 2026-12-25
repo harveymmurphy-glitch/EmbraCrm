@@ -37,6 +37,8 @@ WEB = os.environ.get("WEB_SERVER")
 PASSWORD = "Kirloskar-42-pump"
 # The engine deletes every line of a dump that holds these words.
 DUMP_WORDS = "/*!50013 DEFINER=x SQL SECURITY DEFINER */"
+# The kinds of record that let a customer's company send something by itself.
+SENDERS = ("Notification", "Webhook", "Flow Trigger")
 # Runs a command at a terminal, where the engine may ask questions. Nobody answers, so there is a time limit.
 TERMINAL = (
 	"timeout",
@@ -136,7 +138,7 @@ def make_records():
 		frappe.get_doc(
 			{"doctype": "File", "file_name": name, "content": name, "is_private": private}
 		).insert()
-	# It goes off when the engine migrates, and then it fails, because nobody can divide by nought.
+	# It goes off when the engine migrates. As nobody can divide by nought, the error log then tells of it.
 	alert = {
 		"name": "Tell everyone",
 		"document_type": "Installed Applications",
@@ -161,6 +163,7 @@ def read_records():
 		"files": [Path(frappe.get_site_path(path)).read_text() for path in paths],
 		"secret": get_decrypted_password("User", "Administrator", "api_secret"),
 		"a setting": frappe.conf.max_file_size,
+		"messages it tried to send": frappe.db.count("Error Log", {"reference_doctype": "Notification"}),
 		"scheduler": frappe.db.get_single_value("System Settings", "enable_scheduler"),
 		"email held": frappe.db.get_default("suspend_email_queue"),
 		"closed": [key for key in company.CLOSED if key in frappe.conf],
@@ -424,6 +427,7 @@ class TestCompany(UnitTestCase):
 				"files": ["note-0.txt", "note-1.txt"],
 				"secret": "kept-secret",
 				"a setting": 12345678,
+				"messages it tried to send": 0,
 				"scheduler": 1,
 				"email held": "1",
 				"closed": [],
@@ -445,6 +449,10 @@ class TestCompany(UnitTestCase):
 		return sorted(note["title"] for note in notes.json()["data"])
 
 	def test_4_replace(self):
+		# Two more ways to send by itself. Being switched on is all that a copy looks at.
+		for sender in SENDERS[1:]:
+			sql(f"insert into `tab{sender}` (name, enabled) values ('Tell everyone', 1)")
+		switched_on = [f"select name from `tab{sender}` where enabled = 1" for sender in SENDERS]
 		self.works("backup-company", SITE)
 		self.sign_in_and_save("Saved after the backup")
 		old = company.settings_of(SITE)
@@ -455,6 +463,8 @@ class TestCompany(UnitTestCase):
 		copy_queue = Queue(f"{copy_database()}:short", connection=get_redis_conn())
 		copy_queue.enqueue(f"{__name__}.wait_for_release")
 		wait_for("waiting", process)
+		for query in switched_on:
+			self.assertFalse(sql(query, folder=f"{SITE}_new"))
 		os.killpg(process.pid, signal.SIGINT)
 		self.assertNotEqual(finish(process).returncode, 0)
 		self.assertFalse([*Path().glob("*_new/")])
@@ -479,8 +489,10 @@ class TestCompany(UnitTestCase):
 		running_backup.acquire()
 		its_end = threading.Timer(45, running_backup.release)
 		its_end.start()
-		self.works("restore-company", SITE, "--replace")
+		self.works("restore-company", SITE, "--replace", before=TERMINAL)
 		self.assertFalse(its_end.is_alive(), "it did not wait for the backup")
+		for query in switched_on:
+			self.assertIn(("Tell everyone",), sql(query))
 		with self.assertRaisesRegex(Exception, "gone away|Lost connection|locked"):
 			web_process.sql("select 1")
 

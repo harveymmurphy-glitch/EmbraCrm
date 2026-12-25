@@ -22,7 +22,7 @@ Every finding is fixed. After the arrow: the step of `equip_core/tests/test_comp
 **Round 2, on 80c4ca0.** All four rejected.
 
 - Lean 1: a `backup` setting of the company could leave tables out of the snapshot → 2 and 3.
-- Security 1: while a copy was rebuilt, the customer's own notifications went out from it → 3, and `test_operator_has_no_way_out`.
+- Security 1: while a copy was rebuilt, the customer's own notifications went out from it → 3 and 4, and `test_operator_has_no_way_out`.
 - Spec 1: no test looked whether the database of a copy was deleted → 1, 3 and 5.
 - Spec 2: no test noticed locks that hold only inside one container → 2.
 - Spec 3: no test noticed a swap that doesn't wait for a running backup, leaves old connections open, or doesn't wait for the web server → 4 and 5.

@@ -36,7 +36,7 @@ from packaging.version import InvalidVersion, Version
 NAME = re.compile(r"(?=.{1,80}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*")
 # With these settings the web server refuses a company, nothing is scheduled in it, and the jobs that the
 # engine queues for it wait in queues of its own, where only finish_jobs() finds them.
-CLOSED = ("maintenance_mode", "allow_reads_during_maintenance", "pause_scheduler", "bench_id")
+CLOSED = ("maintenance_mode", "allow_reads_during_maintenance", "bench_id")
 # What a customer can set up to send something by itself whenever a record is saved.
 SENDERS = ("Notification", "Webhook", "Flow Trigger")
 
@@ -175,7 +175,7 @@ def build(site, kept, **options):
 	folder, database = f"{site}_new", f"_{secrets.token_hex(8)}"
 	os.makedirs(folder, exist_ok=True)
 	own = {"db_name": database, "db_user": database, "db_password": secrets.token_urlsafe(24)}
-	closed = dict(zip(CLOSED, (1, 0, 1, database), strict=True))
+	closed = dict(zip(CLOSED, (1, 0, database), strict=True))
 	write_settings(folder, kept | own | closed | {"db_type": "mariadb"})
 	enter(folder)
 	_new_site(
