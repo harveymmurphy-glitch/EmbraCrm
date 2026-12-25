@@ -46,3 +46,13 @@ Every finding is fixed. After the arrow: the step of `equip_core/tests/test_comp
 - Spec 3: no test noticed a restore that empties the queues of all companies, a wrong answer about the web server, or a plain dump left in a restored company → 3 and 4.
 - Breaker 3: Ctrl-C after the swap ended with a bare "Aborted!", although the company had been replaced, or was new and without a backup → 0 and 5.
 - Also taken from their remarks: a killed copy left its queued jobs behind → 1, 3 and 5; a kill in the last moment of the swap left the copy open under its working name, now it leaves the company closed and the next command opens it → 2; names of 74 to 80 letters failed after the whole build → 1; the label of an app that this engine lacks → 3.
+
+**Round 4, on ab9a357.** Lean code: approved. The other three rejected.
+
+- Security 1, Spec 2: the customer's Assignment Rules still acted in a copy. They could stop every restore of that company and ran in the process that holds the root password. This was the third round in which something of the customer's acted in a copy, so the rule changed: a snapshot of the engine's own versions is loaded without saving a record; only an older one is migrated → 5 (a trap that any saved record would spring).
+- Security 2: the words of Breaker 7 (round 1) in the default of a custom field made every later backup of that company useless → 3.
+- Spec 1: a lost table went unnoticed when the engine makes it again by itself (`__Auth` while loading, others while migrating); a lost `File` table stopped the restore. Now the dump itself is compared → 5, with the real commands.
+- Breaker 1: no test noticed a failed migration or a failed job that is ignored, or jobs started by other jobs → 0, 3 and 4.
+- Spec 3: no test noticed jobs left waiting after a create, secrets handed to a process in a copy, "restored and in place" said too late, a lost `pause_scheduler`, a label other than the first, or old settings that are gone → 1, 3, 4 and 5.
+- Taken from their remarks: a failure in a copy ends in a sentence, not in a traceback → 4.
+

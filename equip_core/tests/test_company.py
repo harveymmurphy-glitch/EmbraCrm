@@ -130,8 +130,8 @@ def traces():
 	"""The databases, database users and job queues on the servers. A copy may leave none of its own behind."""
 	queries = ("show databases", "select user from mysql.global_priv")
 	names = [name for query in queries for (name,) in sql(query, folder="test.localhost", root=True)]
-	queues = [queue.name for queue in Queue.all(connection=get_redis_conn())]
-	return sorted(names + [name for name in queues if name.startswith("_")])
+	queues = [queue for queue in Queue.all(connection=get_redis_conn()) if queue.count]
+	return sorted(names + [queue.name for queue in queues if queue.name.startswith("_")])
 
 
 class SlowWeb(BaseHTTPRequestHandler):
@@ -152,6 +152,8 @@ class SlowWeb(BaseHTTPRequestHandler):
 def make_records():
 	note = {"doctype": "Note", "title": "Before the backup", "content": DUMP_WORDS, "public": 1}
 	frappe.get_doc(note).insert()
+	field = {"doctype": "Custom Field", "dt": "Note", "fieldname": "words", "label": "Words"}
+	frappe.get_doc(field | {"fieldtype": "Data", "default": DUMP_WORDS}).insert()
 	frappe.db.set_single_value("System Settings", "encrypt_backup", 1)
 	for private in (0, 1):
 		name = f"note-{private}.txt"
@@ -170,6 +172,7 @@ def make_records():
 	)
 	set_encrypted_password("User", "Administrator", "kept-secret", "api_secret")
 	update_site_config("max_file_size", 12345678)
+	update_site_config("pause_scheduler", 1)
 	update_site_config("backup", {"excludes": ["Note"]})
 	user = {"doctype": "User", "email": "asha@example.com", "first_name": "Asha", "send_welcome_email": 0}
 	frappe.get_doc(user | {"roles": [{"role": "Sales User"}], "new_password": PASSWORD}).insert()
@@ -192,7 +195,7 @@ def read_records():
 		"notes": frappe.get_all("Note", fields=["title", "content"]),
 		"files": [Path(frappe.get_site_path(path)).read_text() for path in paths],
 		"secret": get_decrypted_password("User", "Administrator", "api_secret"),
-		"a setting": frappe.conf.max_file_size,
+		"settings": [frappe.conf.max_file_size, frappe.conf.pause_scheduler],
 		"messages it tried to send": frappe.db.count("Error Log", {"reference_doctype": "Notification"})
 		+ frappe.db.count("Webhook Request Log"),
 		"scheduler": frappe.db.get_single_value("System Settings", "enable_scheduler"),
@@ -207,6 +210,19 @@ def set_off_a_message():
 	In a copy that must be none, and the engine must not remember that there was nobody to tell."""
 	frappe.get_single("Installed Applications").save()
 	return frappe.db.count("Error Log", {"reference_doctype": "Notification"})
+
+
+def save_and_start_another_job():
+	set_off_a_message()
+	frappe.enqueue(f"{__name__}.leave_a_tag")
+
+
+def leave_a_tag():
+	frappe.get_doc({"doctype": "Tag", "name": "Second job"}).insert()
+
+
+def fail():
+	raise RuntimeError("this job always fails")
 
 
 def read_settings():
@@ -261,9 +277,25 @@ def interrupted_swap():
 		company.retire(SITE)
 
 
-def look_for_damage():
-	company.switch_senders(1, -1)
-	return company.problems(SITE)
+def set_a_trap():
+	"""From now on it fails to save a default, such as the one that holds back emails. A copy must not notice,
+	because it saves nothing."""
+	rule = {
+		"doctype": "Assignment Rule",
+		"name": "Trap",
+		"document_type": "DefaultValue",
+		"rule": "Round Robin",
+	}
+	days = [
+		{"day": day} for day in ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+	]
+	who = {"assign_condition": "True", "users": [{"user": "Administrator"}], "assignment_days": days}
+	frappe.db.delete("DefaultValue", {"defkey": "suspend_email_queue"})
+	frappe.get_doc(rule | who).insert()
+
+
+def emails_are_held():
+	return [frappe.db.get_default("suspend_email_queue")]
 
 
 def erase():
@@ -284,18 +316,22 @@ class TestCompany(UnitTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		cls.arguments, cls.watching = set(), True
-		threading.Thread(target=cls.watch_arguments, daemon=True).start()
+		cls.arguments, cls.known_in_a_copy, cls.watching = set(), set(), True
+		threading.Thread(target=cls.watch_processes, daemon=True).start()
 		if not os.environ.get("KEEP"):
 			inside("erase", site=frappe.local.site)
 
 	@classmethod
-	def watch_arguments(cls):
-		"""Collects the command line of every process that runs during the story."""
+	def watch_processes(cls):
+		"""Collects the command line of every process that runs during the story, and what those that work in
+		a copy find in their environment."""
 		while cls.watching:
-			for command in Path("/proc").glob("[0-9]*/cmdline"):
+			for process in Path("/proc").glob("[0-9]*"):
 				with suppress(OSError):
-					cls.arguments.add(command.read_text())
+					command = (process / "cmdline").read_text()
+					cls.arguments.add(command)
+					if "_new\0migrate" in command or "finish_jobs" in command:
+						cls.known_in_a_copy.add((process / "environ").read_text())
 			time.sleep(0.05)
 
 	def works(self, *command, **env):
@@ -331,6 +367,7 @@ class TestCompany(UnitTestCase):
 		with patch.object(company.subprocess, "run") as run:
 			company.run_in("copy", "migrate")
 		limits = run.call_args.kwargs
+		self.assertTrue(limits["check"])
 		self.assertLessEqual(limits["timeout"], 2 * 3600)
 		self.assertIn("PATH", limits["env"])
 		self.assertFalse([name for name in limits["env"] if name.startswith(("RESTIC_", "DB_ROOT"))])
@@ -364,6 +401,8 @@ class TestCompany(UnitTestCase):
 
 		self.works(*CREATE, before=TERMINAL)
 		self.assertEqual(len(company.snapshots(SITE)), 1)
+		# It has a database, and no job is left waiting under the name it had while it was made.
+		self.assertEqual({*traces()} - {*before}, {company.settings_of(SITE)["db_name"]})
 		self.assertEqual(
 			inside("read_settings"),
 			{
@@ -482,11 +521,12 @@ class TestCompany(UnitTestCase):
 		sql("update `tabInstalled Application` set app_version = '99.0.0' where app_name = 'erpnext'")
 		sql("update `tabInstalled Application` set app_version = '1,x' where app_name = 'frappe'")
 		self.works("backup-company", SITE)
-		versions = [f"{app}={version}" for app, version in company.versions_of_engine().items()]
-		self.assertEqual(sorted(company.snapshots(SITE)[-1]["tags"]), sorted(versions))
-		for label, reason in (("erpnext=99.0.0", "erpnext 99.0.0"), ("hrms=16.0.0", "hrms 16.0.0")):
-			company.restic(SITE, "tag", "--set", label, self.last_snapshot(), check=True)
-			self.refused(f"needs {reason}", *again)
+		versions = company.versions_of_engine() | {"frappe": "0", "erpnext": "0"}
+		tags = [f"{app}={version}" for app, version in versions.items()]
+		self.assertEqual(sorted(company.snapshots(SITE)[-1]["tags"]), sorted(tags))
+		for newer in ("erpnext=99.0.0", "hrms=16.0.0"):
+			company.restic(SITE, "tag", "--set", f"frappe=16.0.0,{newer}", self.last_snapshot(), check=True)
+			self.refused(f"needs {newer.replace('=', ' ')}", *again)
 
 		with tempfile.TemporaryDirectory() as copy:
 			company.restic(SITE, "restore", good, "--target", copy, check=True)
@@ -506,7 +546,7 @@ class TestCompany(UnitTestCase):
 		Path(NEW).write_text('{"db_name": "_leftover", "db_user": "_leftover"}')
 		self.refused("old backups", *CREATE)
 		process = start("restore-company", SITE, "--snapshot", good)
-		queue_in_copy(wait_for_copy(process, "_leftover"), "set_off_a_message")
+		queue_in_copy(wait_for_copy(process, "_leftover"), "save_and_start_another_job")
 		self.assertEqual(finish(process).returncode, 0, process.output)
 		self.assertEqual(
 			inside("read_records"),
@@ -514,7 +554,7 @@ class TestCompany(UnitTestCase):
 				"notes": [{"title": "Before the backup", "content": DUMP_WORDS}],
 				"files": ["note-0.txt", "note-1.txt"],
 				"secret": "kept-secret",
-				"a setting": 12345678,
+				"settings": [12345678, 1],
 				"messages it tried to send": 0,
 				"scheduler": 1,
 				"email held": "1",
@@ -525,6 +565,7 @@ class TestCompany(UnitTestCase):
 		self.assertIn(("Tell everyone",), sending)
 		self.assertEqual(sql(senders), sending)
 		self.assertEqual(inside("set_off_a_message"), 1)
+		self.assertEqual(sql("select name from tabTag"), (("Second job",),))
 		self.assertFalse(os.path.exists(f"{SITE}/backup"))
 		for name in ("another", company.settings_of(SITE)["db_name"]):
 			asked = {"params": {"name": name}, "headers": {"Host": SITE}}
@@ -556,9 +597,18 @@ class TestCompany(UnitTestCase):
 		for sender in SENDERS[1:]:
 			sql(f"insert into `tab{sender}` (name, enabled) values ('Tell everyone', 1)")
 		switched_on = [f"select name from `tab{sender}` where enabled = 1" for sender in SENDERS]
+		sql("update `tabInstalled Application` set app_version = '16.0.0' where app_name = 'erpnext'")
 		self.works("backup-company", SITE)
 		self.sign_in_and_save("Saved after the backup")
 		old = company.settings_of(SITE)
+
+		# One of the copy's queued jobs fails.
+		process = start("restore-company", SITE, "--replace")
+		queue_in_copy(wait_for_copy(process), "fail")
+		self.assertNotEqual(finish(process).returncode, 0)
+		self.assertIn("this job always fails", process.output)
+		self.assertIn("Nothing was changed", process.output)
+		self.assertEqual(company.settings_of(SITE), old)
 
 		# Ctrl-C while the copy's queued jobs run, the last thing before the swap.
 		process = start("restore-company", SITE, "--replace")
@@ -582,6 +632,21 @@ class TestCompany(UnitTestCase):
 		self.assertEqual(company.settings_of(f"{SITE}_new")["maintenance_mode"], 1)
 		shutil.rmtree(f"{SITE}_new")
 		inside("interrupted_swap", site=frappe.local.site)
+		retire = (
+			"--site",
+			SITE,
+			"execute",
+			"equip_core.company.retire",
+			"--args",
+			"['ghost.test.localhost']",
+		)
+		for settings in ({}, None):
+			os.mkdir("ghost.test.localhost")
+			if settings is not None:
+				company.write_settings("ghost.test.localhost/site_config.json", settings)
+			self.assertIn("old settings can't be read", self.works(*retire))
+			self.assertFalse(os.path.exists("ghost.test.localhost"))
+			shutil.rmtree(max(Path("replaced").glob("ghost*")))
 		self.assertEqual(company.settings_of(SITE), old)
 
 		inside("keep_the_worker_busy")
@@ -615,6 +680,7 @@ class TestCompany(UnitTestCase):
 			sql("select 1", folder=kept)
 
 	def test_5_prove(self):
+		self.works("backup-company", SITE)  # the first one of the engine's own versions
 		live, replaced, before = company.settings_of(SITE), sorted(Path("replaced").iterdir()), traces()
 		notes = self.sign_in_and_save("Not in the backup")
 
@@ -643,6 +709,7 @@ class TestCompany(UnitTestCase):
 		self.assertIn(503, answers)
 		self.assertNotIn(200, answers)
 		self.assertEqual(finish(process).returncode, 0, process.output)
+		self.assertNotIn("Migrating", process.output)
 		self.assertFalse([*Path().glob("*_new/")])
 		self.assertEqual(company.settings_of(SITE), live | {"restore_proven_on": frappe.utils.nowdate()})
 		self.assertEqual(sorted(Path("replaced").iterdir()), replaced)
@@ -651,7 +718,9 @@ class TestCompany(UnitTestCase):
 			self.sign_in_and_save("Saved after the proof"), sorted([*notes, "Not in the backup"])
 		)
 
-		sql("drop table `tabMilestone`")
+		inside("set_a_trap")
+		for table in ("tabMilestone", "tabWebhook"):
+			sql(f"drop table `{table}`")
 		sql("insert into `tabGL Entry` (name, debit, credit) values ('odd', 5, 0)")
 		sql("update __Auth set password = 'broken' where encrypted = 1")
 		os.remove(f"{SITE}/public/files/note-0.txt")
@@ -668,7 +737,8 @@ class TestCompany(UnitTestCase):
 		done = finish(start("prove-restore", SITE))
 		self.assertNotEqual(done.returncode, 0)
 		damage = (
-			"tabMilestone is missing",
+			"table of Milestone",
+			"table of Webhook",
 			"differ by 5",
 			"api_secret",
 			"note-0.txt is missing",
@@ -681,30 +751,39 @@ class TestCompany(UnitTestCase):
 		self.assertEqual(traces(), before)
 		self.assertEqual(company.settings_of(SITE)["restore_proven_on"], "2000-01-01")
 
-		# Without tables that the checks read themselves, they still tell what is wrong.
-		lost = ("tabGL Entry", "tabFile", "tabWebhook", "__Auth")
-		for table in lost:
+		# The checks read these tables themselves, and the engine makes some of them again without a word.
+		damaged = self.last_snapshot()
+		for table in ("tabFile", "tabGL Entry", "__Auth"):
 			sql(f"drop table `{table}`")
-		found = inside("look_for_damage")
-		for table in lost:
-			self.assertIn(f"The table {table} is missing.", found)
+		self.works("backup-company", SITE)
+		done = finish(start("prove-restore", SITE))
+		self.assertNotEqual(done.returncode, 0)
+		for table in ("File", "GL Entry", "passwords"):
+			self.assertIn(f"The table of {table} is missing.", done.output)
 
 		# The folder is there but its database is gone.
 		sql(f"drop database `{company.settings_of(SITE)['db_name']}`", root=True)
 		sql(f"drop user `{company.settings_of(SITE)['db_user']}`@`%`", folder="test.localhost", root=True)
 		before = company.settings_of(SITE)
-		self.refused("nothing was changed", "restore-company", SITE, "--replace")
+		again = ("restore-company", SITE, "--replace", "--snapshot", damaged)
+		self.refused("nothing was changed", *again)
 		self.assertEqual(company.settings_of(SITE), before)
 		Path(SITE, "site_config.json").write_text('{"db_name": ')
 		web = HTTPServer(("127.0.0.1", 0), SlowWeb)
 		threading.Thread(target=web.serve_forever, daemon=True).start()
 		slow = {"WEB_SERVER": f"http://127.0.0.1:{web.server_port}"}
-		output = self.works("restore-company", SITE, "--replace", "--accept-damage", **slow)
-		for problem in (*damage, "old settings can't be read", "is restored and in place"):
-			self.assertIn(problem, output)
+		process = start(*again, "--accept-damage", **slow)
+		while not SlowWeb.asked and process.poll() is None:
+			time.sleep(0.1)
+		process.log.seek(0)
+		self.assertIn("is restored and in place", process.log.read(), "it should say so before it waits")
+		self.assertEqual(finish(process).returncode, 0, process.output)
+		for problem in (*damage, "old settings can't be read"):
+			self.assertIn(problem, process.output)
 		self.assertEqual(len(SlowWeb.asked), 3)
 		self.assertIn(company.settings_of(SITE)["db_name"], SlowWeb.asked[-1])
 		company.wait_until_served(SITE)
+		self.assertEqual(inside("emails_are_held"), ["1"])
 		self.sign_in_and_save("Saved after the damaged restore")
 
 		type(self).watching = False
@@ -712,5 +791,9 @@ class TestCompany(UnitTestCase):
 		secrets.append(Path(os.environ["RESTIC_PASSWORD_FILE"]).read_text().strip())
 		self.assertTrue([line for line in self.arguments if "mariadb-dump" in line])
 		self.assertFalse([line for line in self.arguments if any(secret in line for secret in secrets)])
+		self.assertTrue(self.known_in_a_copy)
+		for known in self.known_in_a_copy:
+			self.assertNotIn("DB_ROOT_PASSWORD", known)
+			self.assertNotIn("RESTIC_", known)
 		if not os.environ.get("KEEP"):
 			inside("erase", site=frappe.local.site)

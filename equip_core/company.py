@@ -227,29 +227,34 @@ def rebuild(site, snapshot):
 	found = [s for s in snapshots(site) or [] if snapshot in ("latest", s["short_id"], s["id"])]
 	if not found:
 		raise ClickException(f"{site} has no such backup.")
-	engine = versions_of_engine()
+	engine, older = versions_of_engine(), False
 	for app, version in (label.split("=") for label in found[-1]["tags"]):
 		if Version(version) > Version(engine.get(app, "0")):
 			raise ClickException(f"The backup needs {app} {version}. This engine has {engine.get(app)}.")
+		older = older or Version(version) < Version(engine[app])
 	fetch = (site, "restore", found[-1]["id"], "--target", folder)
 	restic(*fetch, "--include=/backup", check=True)
 	files = restic(*fetch, "--exclude=/backup")
 	dump = os.path.abspath(f"{folder}/backup/db.sql")
-	# The engine's loader drops every line with these words, also a customer's record. MariaDB reads \\D as D.
-	subprocess.run(["sed", "-i", r"/^(/s/SQL SECURITY DEFINER/SQL SECURITY \\DEFINER/g", dump], check=True)
+	with open(dump, "rb") as lines:
+		tables = {line.split(b"`")[1].decode() for line in lines if line.startswith(b"CREATE TABLE `")}
+	# The engine's loader drops every line with these words. It means the ones that start with /*! but would
+	# also take a customer's record or field. MariaDB reads \\D as D.
+	words = r"/^\/\*!/!s/SQL SECURITY DEFINER/SQL SECURITY \\DEFINER/g"
+	subprocess.run(["sed", "-i", words, dump], check=True)
 	build(site, json.loads(Path(folder, "backup/settings.json").read_text()), source_sql=dump)
 	shutil.rmtree(f"{folder}/backup")
-	switch_senders(1, -1)
-	# Emails waiting in the backup may have gone out since. A person looks before sending resumes.
-	frappe.db.set_default("suspend_email_queue", 1)
-	frappe.db.commit()
-	run_in(folder, "migrate", "--skip-search-index")
-	run_in(folder, "execute", "equip_core.company.finish_jobs")
-	connect(folder)
-	switch_senders(-1, 1)
+	damage = lost_tables(tables)
+	hold_emails()
+	if older:
+		switch_senders(1, -1)
+		run_in(folder, "migrate", "--skip-search-index")
+		run_in(folder, "execute", "equip_core.company.finish_jobs")
+		connect(folder)
+		switch_senders(-1, 1)
 	enable_scheduler()
 	frappe.db.commit()
-	damage = problems(folder)
+	damage += problems(folder)
 	if files.returncode:
 		damage.append("Some files could not be fetched. restic names them above.")
 	return damage
@@ -261,21 +266,34 @@ def versions_of_engine():
 
 def versions_of_data():
 	"""After an engine update a company's data is still of the version before, until it is migrated. The
-	company keeps a record of that. A record that no engine can have written is ignored."""
+	company keeps a record of that. Its administrator can edit the record, so one that can't be true counts
+	as version 0, which gets migrated to be sure."""
 	recorded = dict(frappe.get_all("Installed Application", fields=["app_name", "app_version"], as_list=True))
-	engine = versions_of_engine()
-	versions = {app: engine[app] for app in frappe.get_installed_apps()}
-	for app in versions:
-		with suppress(InvalidVersion):
-			versions[app] = str(min(Version(recorded.get(app) or engine[app]), Version(engine[app])))
+	engine, versions = versions_of_engine(), {}
+	for app in frappe.get_installed_apps():
+		versions[app] = "0"
+		with suppress(InvalidVersion, TypeError):
+			if Version(recorded.get(app)) <= Version(engine[app]):
+				versions[app] = recorded[app]
 	return versions
 
 
+def hold_emails():
+	"""Emails waiting in the backup may have gone out since, so a person looks before sending resumes. This is
+	the engine's own switch, but written straight into its table: saving a record would set off whatever the
+	customer made to act on one."""
+	row = {"parent": "__default", "defkey": "suspend_email_queue"}
+	frappe.db.delete("DefaultValue", row)
+	row |= {"name": "suspend_email_queue", "parenttype": "__default", "parentfield": "system_defaults"}
+	frappe.db.bulk_insert("DefaultValue", [*row, "defvalue"], [(*row.values(), 1)])
+	frappe.db.commit()
+	frappe.clear_cache()  # the engine remembers all defaults
+
+
 def switch_senders(old, new):
-	"""A copy saves records too, but must not tell anyone. So on (1) becomes -1 until it is finished."""
+	"""Migrating saves records, but a copy must not tell anyone. So on (1) becomes -1 until it is finished."""
 	for sender in SENDERS:
-		if frappe.db.table_exists(sender, cached=False):
-			frappe.db.sql(f"update `tab{sender}` set enabled = {new} where enabled = {old}")
+		frappe.db.sql(f"update `tab{sender}` set enabled = {new} where enabled = {old}")
 	frappe.db.commit()
 	frappe.clear_cache()  # the engine remembers which ones are on
 
@@ -284,7 +302,12 @@ def run_in(folder, *command):
 	"""Runs an engine command in a copy, as a process of its own. What a customer wrote may run in there, and
 	may never end. So it gets no secrets and two hours at most, and Ctrl-C ends it."""
 	env = {k: v for k, v in os.environ.items() if k != "DB_ROOT_PASSWORD" and not k.startswith("RESTIC_")}
-	subprocess.run(["bench", "--site", folder, *command], env=env, timeout=7200, check=True)
+	try:
+		subprocess.run(["bench", "--site", folder, *command], env=env, timeout=7200, check=True)
+	except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+		raise ClickException(
+			f"Nothing was changed, because the copy could not be finished. {error}"
+		) from None
 
 
 def finish_jobs():
@@ -297,23 +320,28 @@ def finish_jobs():
 			job.delete()
 
 
+def lost_tables(tables):
+	"""Compares the tables in the dump with what the company should have. The engine makes some of them again by
+	itself, so afterwards nobody could tell. The others are made here, empty, so that the rest works."""
+	found = [] if "__Auth" in tables else ["The table of passwords is missing."]
+	for doctype in frappe.get_all("DocType", {"issingle": 0, "is_virtual": 0}, pluck="name"):
+		if f"tab{doctype}" not in tables:
+			found.append(f"The table of {doctype} is missing.")
+			frappe.db.updatedb(doctype)
+	return found
+
+
 def problems(folder):
-	tables = frappe.db.get_tables(cached=False)
-	doctypes = frappe.get_all("DocType", {"issingle": 0, "is_virtual": 0}, pluck="name")
-	needed = ["__Auth", *(f"tab{doctype}" for doctype in doctypes)]
-	found = [f"The table {name} is missing." for name in needed if name not in tables]
-	if "tabGL Entry" in tables:
-		difference = frappe.db.sql("select round(sum(debit) - sum(credit), 2) from `tabGL Entry`")[0][0]
-		if difference:
-			found.append(f"Debits and credits differ by {difference}.")
-	stored = "select * from `__Auth` where encrypted = 1"
-	for row in frappe.db.sql(stored, as_dict=True) if "__Auth" in tables else ():
+	found = []
+	difference = frappe.db.sql("select round(sum(debit) - sum(credit), 2) from `tabGL Entry`")[0][0]
+	if difference:
+		found.append(f"Debits and credits differ by {difference}.")
+	for row in frappe.db.sql("select * from `__Auth` where encrypted = 1", as_dict=True):
 		try:
 			decrypt(row.password)
 		except frappe.ValidationError:
 			found.append(f"The stored {row.fieldname} of {row.doctype} {row.name} can't be read.")
-	on_disk = {"is_folder": 0, "file_url": ("like", "/%files/%")}
-	for url in frappe.get_all("File", on_disk, pluck="file_url") if "tabFile" in tables else ():
+	for url in frappe.get_all("File", {"is_folder": 0, "file_url": ("like", "/%files/%")}, pluck="file_url"):
 		if not Path(folder, "public" if url.startswith("/files/") else "", url.lstrip("/")).exists():
 			found.append(f"The file {url} is missing.")
 	return found

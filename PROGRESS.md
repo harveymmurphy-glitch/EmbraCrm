@@ -3,11 +3,11 @@
 ## RESUME HERE
 
 - Task: T02a (commands to create, back up, restore and prove one customer company), from the approved spec docs/tasks/T02a.md. Status: in audit. Done in it: code in equip_core/company.py and equip_core/commands.py, tests in equip_core/tests/test_company.py. T02b (schedule, outside monitoring, production recipe, runbook) comes after it.
-- Exact next action: collect the reports of audit round 4 of T02a (four fresh auditors: spec, breaker, security, lean code), on the changes since b5bd32c and on whether every finding in docs/tasks/T02a-findings.md is gone. Fix until all approve, run `dev/test_setup.sh`, tag T02a-approved, then write the spec of T02b.
+- Exact next action: in `equip_core/tests/test_company.py`, step 5, a proof has become so fast that no request to the copy gets a 503 any more, only 500. Fix that check, run the story, then take the behaviours that are new since audit round 4 away one at a time to see that the tests notice. All findings of round 4 are fixed in the code already (docs/tasks/T02a-findings.md).
 - Last approved tag: T01-approved (15d7041). Half-done since then: all of T02a.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh` (about 8 minutes, most of it the company commands); when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
-- Last test run: all app tests (8 company steps, 6 environment tests) on the commit that wrote this line, 2026-12-25. Taking 45 behaviours of company.py away one at a time was noticed every time. `dev/test.sh` as a whole last passed on b5bd32c (by an auditor), `dev/test_setup.sh` on 1a6a5b8.
-- Last audit: T02a round 3, four separate agents, all rejected, 8 faults, all fixed since, 2026-12-25. Last approval: T01, separate agent, round 3, 2026-12-25.
+- Last test run: all app tests on the commit that wrote this line, 2026-12-25: 7 of 8 company steps and all 6 environment tests passed, step 5 failed at the check named above. `dev/test.sh` as a whole last passed on ab9a357 (by two auditors), `dev/test_setup.sh` on 1a6a5b8.
+- Last audit: T02a round 4, four separate agents, 2026-12-25: lean code approved, spec, breaker and security rejected. Last approval: T01, separate agent, round 3, 2026-12-25.
 
 ## WAITING ON ME
 
