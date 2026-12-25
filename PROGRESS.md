@@ -2,13 +2,13 @@
 
 ## RESUME HERE
 
-- Task: US1 (the system for the United States instead of India), from the spec docs/tasks/US1.md. Before it, T02a (commands to create, back up, restore and prove one customer company) went through its last audit: rejected for four faults, all fixed with tests, not checked again yet.
+- Task: US1 (the system for the United States instead of India), from the spec docs/tasks/US1.md. Built: India Compliance is out, `create-company` makes a US company. Before it, T02a (commands to create, back up, restore and prove one customer company) went through its last audit: rejected for four faults, all fixed with tests, not checked again yet.
 - The market changed: the owner wrote on 2026-12-25 "we need to make this program for US, not for India". What that means for each task is worked out in US1 and US2 on the task board. Until US2 is approved, start no task that depends on tax, Tally, WhatsApp, Hindi, prices or law.
-- Exact next action: build US1, tests first: India Compliance out of dev/engine.txt, dev/constraints.txt, equip_core and the tests; `create-company` with `--time-zone`. Then one fresh auditor looks at the fixes of T02a's last audit and at US1 together (`git diff 78d4dd6..HEAD -- equip_core dev docs/tasks`), and T02a and US1 are tagged. After that US2, the US version of the blueprint, for the owner to approve; then T02b, whose spec needs a second audit round first.
+- Exact next action: `dev/test_setup.sh` on the last commit (dev/ changed). Then one fresh auditor, at most 25 tool calls, looks at the fixes of T02a's last audit and at US1 together: `git diff 78d4dd6..HEAD -- equip_core dev docs/tasks/T02a.md docs/tasks/US1.md README.md`. Then tag T02a-approved and US1-approved. After that US2, the US version of the blueprint, in docs/blueprint/6-united-states.md, for the owner to approve; then T02b, whose spec needs a second audit round first.
 - The owner's copy: he wants every file on his PC as well, in the git clone `C:\CRM-ERP`. Bring it up to date after every push, with the steps in docs/log.md under "The owner's copy". When the folder isn't connected to the session, ask him to press Pull there.
 - Last approved tag: T01-approved (15d7041). Half-done since then: all of T02a.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh` (about 8 minutes, most of it the company commands); when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
-- Last test run, 2026-12-25: with the fixes of the last audit `dev/test.sh` passed (12 hook cases, 8 company steps, 6 environment tests; 7 minutes). `dev/test_setup.sh` passed on dd9ad89. In checks outside the repository about 70 behaviours of company.py were taken away one at a time; the tests notice every one, some only after they were sharpened.
+- Last test run, 2026-12-25: on the US system, set up from nothing in 2 minutes with the engine built before, `dev/test.sh` passed (12 hook cases, 8 company steps, 6 environment tests; 7 minutes). `dev/test_setup.sh` passed on dd9ad89, before `dev/engine.txt` changed. In checks outside the repository about 70 behaviours of company.py were taken away one at a time; the tests notice every one, some only after they were sharpened.
 - Last audit: T02a, the last one the owner agreed to, three separate agents, 2026-12-25: rejected, four faults, now fixed. T02b's spec, a separate agent, 2026-12-25: rejected, 11 findings, now in the spec. Last approval: T01, separate agent, round 3, 2026-12-25.
 
 ## WAITING ON ME
@@ -33,7 +33,7 @@
 Stage 1, CRM
 
 - T01 done: Learn the framework; repository, tests, environments
-- US1 doing: The system for the United States: India Compliance out; country, dollars, accounts, year and time zone in (added 2026-12-25)
+- US1 doing (built, to be audited): The system for the United States: India Compliance out; country, dollars, accounts, year and time zone in (added 2026-12-25)
 - US2 todo: The US version of the blueprint: what changes in tax, books link, messages, law, prices, competitors and in which tasks (added 2026-12-25; the owner approves it)
 - T02 doing: New-customer set-up: one database each, backups, tested restore, monitoring
   - T02a in audit: fixes of the last audit to be checked; commands to create, back up, restore and prove one company

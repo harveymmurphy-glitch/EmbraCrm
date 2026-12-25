@@ -1,14 +1,22 @@
 # Engine facts, read in the pinned source
 
-Frappe 16.68.0, ERPNext 16.64.1, India Compliance 16.13.0. Read on 2026-12-25. Check a line again after an engine update. Paths are inside `apps/` of the engine.
+Frappe 16.68.0, ERPNext 16.64.1. Read on 2026-12-25. Check a line again after an engine update. Paths are inside `apps/` of the engine.
 
 **Companies (the engine calls one a site)**
 
 - `bench new-site` gives every company a random database name, so a second restore can't land on the first one's database. `--source-sql` builds a company from a dump. `frappe/frappe/installer.py`
 - A dump does not carry `encryption_key` from `site_config.json`. Without the old key, stored passwords can't be read, and the engine silently makes a new key. `frappe/frappe/utils/password.py`
 - A company built from a dump starts with its scheduler off. `installer.py`, `_new_site`
-- The set-up wizard runs from code: `frappe.desk.page.setup_wizard.setup_wizard.setup_complete(args)`. If `email` is given it makes that user a System Manager. India Compliance also reads `company_gstin`, `default_gst_rate` and `enable_audit_trail`. `india_compliance/india_compliance/setup_wizard.py`
+- The set-up wizard runs from code: `frappe.desk.page.setup_wizard.setup_wizard.setup_complete(args)`. If `email` is given it makes that user a System Manager.
 - `bench backup` makes a gzip dump and tar files. Copying to outside storage is no longer part of Frappe.
+
+**For the United States** (found while building US1)
+
+- ERPNext has a checked US chart of accounts, a US address form, and `regional/united_states/setup.py`, which adds `exempt_from_sales_tax` to Customer, Quotation, Sales Order and Sales Invoice, `irs_1099` to Supplier, and the IRS 1099 report and form. Bank feeds come through Plaid (`erpnext_integrations`).
+- Every new company of the United States gets three invented sales taxes (4%, 6%, 6.25%), the 6% as the default for each new quote. `setup/setup_wizard/data/country_wise_tax.json`. `create-company` deletes them. A second company inside the same site would get them again (T48).
+- There is no link to a sales tax service: the TaxJar one was taken out in version 15. `patches/v15_0/delete_taxjar_doctypes.py`
+- Times show in 24 hours only (`time_format` of System Settings): no AM and PM (T03).
+- A setting written with `set_single_value` doesn't reach the screen's defaults; save the settings record instead.
 
 **Switches that matter to our rules**
 

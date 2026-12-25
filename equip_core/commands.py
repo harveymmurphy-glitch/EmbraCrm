@@ -6,12 +6,15 @@ import click
 @click.command("create-company")
 @click.argument("site")
 @click.option("--name", "company_name", required=True, help="The company's legal name")
-@click.option("--gstin", help="Its GST number")
-def create_company(site, company_name, gstin):
-	"""Make a new customer company, for example: create-company abc.example.in --name "ABC Pumps Pvt Ltd" """
+@click.option(
+	"--time-zone", required=True, help="Where it works, such as America/New_York or America/Chicago"
+)
+def create_company(site, company_name, time_zone):
+	"""Make a new customer company in the United States, for example:
+	create-company abc.example.com --name "ABC Pumps LLC" --time-zone America/Chicago"""
 	from equip_core import company
 
-	company.create(site, company_name, gstin)
+	company.create(site, company_name, time_zone)
 
 
 @click.command("backup-company")

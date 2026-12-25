@@ -8,9 +8,10 @@ Mission: build the CRM and ERP in the attached blueprint, stage by stage, ready 
 
 # 2. Settings (I may edit these)
 
-- Engine: Frappe 16, ERPNext 16 and India Compliance 16, plus Frappe HR 16 from stage 2 for expenses. Our own work is one separate Frappe app.
+- Engine: Frappe 16 and ERPNext 16, plus Frappe HR 16 from stage 2 for expenses. Our own work is one separate Frappe app.
 - Internal app name: equip_core. The brand name is a setting, so I can choose it later.
-- First customers: equipment companies in India with 15 to 75 staff. The same core must also fit the blueprint's other target industries, so keep anything that differs by trade, such as survey checklists, as editable data.
+- Market: the United States, not India (changed by me on 2026-12-25). Where this prompt or the blueprint speaks of GST, HSN, TDS, Tally, WhatsApp, Hindi, rupees or Indian law, docs/blueprint/6-united-states.md says what takes its place.
+- First customers: equipment companies in the United States with 15 to 75 staff. The same core must also fit the blueprint's other target industries, so keep anything that differs by trade, such as survey checklists, as editable data.
 - The first trade isn't chosen yet. Ask me before you build the trade pack.
 - I work alone on a Claude Pro plan, so usage limits can cut you off without warning.
 - Private git remote: none yet. Ask me once.

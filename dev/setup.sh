@@ -23,7 +23,7 @@ compose run --rm -T ops bash -euc '
     if [ -e sites/$site ]; then
       bench --site $site migrate
     else
-      bench create-company $site --name "Demo Pumps Pvt Ltd"
+      bench create-company $site --name "Demo Pumps LLC" --time-zone America/New_York
     fi
     bench --site $site set-admin-password admin
   done

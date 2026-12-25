@@ -1,6 +1,6 @@
 # equip_core
 
-CRM and ERP for equipment companies, built as one app on Frappe 16, ERPNext 16 and India Compliance 16.
+CRM and ERP for equipment companies in the United States, built as one app on Frappe 16 and ERPNext 16.
 
 New here, person or AI? Read AGENTS.md, then PROGRESS.md.
 
@@ -20,10 +20,10 @@ Every customer has a company of its own: one database, its own files, its own en
 
     docker compose -f dev/compose.yaml run --rm ops bash
 
-    bench create-company abc.example.in --name "ABC Pumps Pvt Ltd" --gstin 27AABCD1234E1Z8
+    bench create-company abc.example.com --name "ABC Pumps LLC" --time-zone America/Chicago
     bench backup-company --all
-    bench restore-company abc.example.in              when it is lost
-    bench restore-company abc.example.in --replace    when it is there but wrong; the old one is kept in sites/replaced
-    bench prove-restore abc.example.in                checks the last backup without touching the company
+    bench restore-company abc.example.com              when it is lost
+    bench restore-company abc.example.com --replace    when it is there but wrong; the old one is kept in sites/replaced
+    bench prove-restore abc.example.com                checks the last backup without touching the company
 
 After a restore all email of that company waits: look at its Email Queue, delete what went out already, then press Resume Sending.

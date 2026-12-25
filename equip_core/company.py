@@ -13,8 +13,10 @@ import shutil
 import subprocess
 import time
 from contextlib import contextmanager, suppress
+from datetime import datetime
 from importlib import import_module
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import frappe
 import requests
@@ -23,14 +25,14 @@ from filelock import FileLock, Timeout
 from frappe.database import drop_user_and_database
 from frappe.database.mariadb.setup_db import get_root_connection
 from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
+from frappe.geo.country_info import get_country_info
 from frappe.installer import _new_site, update_site_config
-from frappe.utils import getdate, nowdate, strip_html
+from frappe.utils import nowdate
 from frappe.utils.background_jobs import get_queue, get_queue_list, get_redis_conn
 from frappe.utils.backups import new_backup
 from frappe.utils.doctor import purge_pending_jobs
 from frappe.utils.password import decrypt
 from frappe.utils.scheduler import enable_scheduler
-from india_compliance.gst_india.utils import validate_gstin
 from packaging.version import Version
 from rq import Queue
 
@@ -42,23 +44,21 @@ CLOSED = ("maintenance_mode", "allow_reads_during_maintenance", "bench_id")
 SENDERS = ("Notification", "Webhook", "Flow Trigger", "Automation Flow")
 
 
-def create(site, company_name, gstin=None):
+def create(site, company_name, time_zone):
+	zones = get_country_info("United States").timezones
+	if time_zone not in zones:
+		raise ClickException(f"{time_zone} isn't one of these time zones: {', '.join(zones)}")
 	with locked(site):
 		if os.path.exists(site):
 			raise ClickException(f"{site} already exists.")
 		store = snapshots(site)
 		if store:
 			raise ClickException(f"{site} has {len(store)} old backups. Restore it or choose another name.")
-		enter("")
-		try:
-			gstin = validate_gstin(gstin)
-		except frappe.ValidationError as error:
-			raise ClickException(strip_html(str(error))) from None
 		if store is None:
 			restic(site, "init", check=True)
 		with workplace(site):
 			build(site, {}, install_apps=["equip_core"])
-			set_up_for_india(company_name, gstin)
+			set_up(company_name, time_zone)
 			note_versions()
 			run_in(f"{site}_new", "execute", "equip_core.company.finish_jobs")
 			publish(site)
@@ -200,26 +200,40 @@ def build(site, kept, **options):
 	connect(folder)
 
 
-def set_up_for_india(company_name, gstin):
-	today = getdate()
-	year = today.year if today.month >= 4 else today.year - 1
+def set_up(company_name, time_zone):
+	year = datetime.now(ZoneInfo(time_zone)).year
 	result = setup_complete(
 		{
 			"language": "English",
-			"country": "India",
-			"timezone": "Asia/Kolkata",
-			"currency": "INR",
+			"country": "United States",
+			"timezone": time_zone,
+			"currency": "USD",
 			"company_name": company_name,
-			"company_gstin": gstin,
-			"chart_of_accounts": "India - Chart of Accounts",
-			"fy_start_date": f"{year}-04-01",
-			"fy_end_date": f"{year + 1}-03-31",
-			"enable_audit_trail": 1,
+			"chart_of_accounts": "United States - Chart of Accounts",
+			"fy_start_date": f"{year}-01-01",
+			"fy_end_date": f"{year}-12-31",
 		}
 	)
 	if result["status"] != "ok" or not frappe.db.exists("Company", company_name):
 		raise ClickException(f"The books of {company_name!r} could not be made. Check its legal name.")
-	frappe.db.set_single_value("Accounts Settings", "enable_immutable_ledger", 1)
+	for settings, values in {
+		"System Settings": {"date_format": "mm/dd/yyyy"},
+		"Print Settings": {"pdf_page_size": "Letter"},
+		"Stock Settings": {"stock_uom": "Unit"},
+		"Accounts Settings": {"enable_immutable_ledger": 1},
+	}.items():
+		frappe.get_doc(settings).update(values).save()
+	# The engine makes up three sales taxes for every company of the United States and puts one of them, 6%, on
+	# each new quote, whatever the state.
+	for kind in (
+		"Sales Taxes and Charges Template",
+		"Purchase Taxes and Charges Template",
+		"Item Tax Template",
+	):
+		for name in frappe.get_all(kind, pluck="name"):
+			frappe.delete_doc(kind, name)
+	for name in frappe.get_all("Account", {"account_name": ("like", "ST %")}, pluck="name"):
+		frappe.delete_doc("Account", name)
 	frappe.db.commit()
 
 

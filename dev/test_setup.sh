@@ -38,7 +38,7 @@ echo "ok: a killed build starts again, and a wrong pin stops it and names the ap
 
 kill_setup_at "Installing erpnext\.\.\."
 "$copy/dev/setup.sh" >"$log" 2>&1 || fail "the run after a killed one"
-[ "$(company list-apps | awk '{print $1}' | xargs)" = "frappe erpnext india_compliance equip_core" ] || fail "a half-made company"
+[ "$(company list-apps | awk '{print $1}' | xargs)" = "frappe erpnext equip_core" ] || fail "a half-made company"
 curl -fsS -H "Host: dev.localhost" "http://127.0.0.1:$WEB_PORT/api/method/ping" >"$log" || fail "no answer on this computer"
 echo "ok: with the pin put right a run killed while making a company starts again, and the company answers"
 

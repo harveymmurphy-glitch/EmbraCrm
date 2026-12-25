@@ -18,7 +18,9 @@ from unittest.mock import DEFAULT, Mock, patch
 
 import frappe
 import requests
+from erpnext.controllers.accounts_controller import get_default_taxes_and_charges
 from filelock import FileLock
+from frappe.contacts.doctype.address.address import get_address_display
 from frappe.installer import update_site_config
 from frappe.tests import UnitTestCase
 from frappe.utils.background_jobs import get_queue, get_redis_conn
@@ -31,9 +33,10 @@ SITE = "pumps.test.localhost"
 NEW = f"{SITE}_new/site_config.json"
 # The worker imports this file too, and there the operator's secrets are missing on purpose.
 ROOT_PASSWORD = os.environ.get("DB_ROOT_PASSWORD")
-CREATE = ("create-company", SITE, "--name", "Shah & Sons Pumps Pvt Ltd", "--gstin", "27aabcd1234e1z8")
+NAME = "Smith & Sons Pumps LLC"
+CREATE = ("create-company", SITE, "--name", NAME, "--time-zone", "America/Chicago")
 WEB = os.environ.get("WEB_SERVER")
-PASSWORD = "Kirloskar-42-pump"
+PASSWORD = "Gusher-42-pump"
 # The engine deletes every line of a dump that holds these words.
 DUMP_WORDS = "/*!50013 DEFINER=x SQL SECURITY DEFINER */"
 FORM = "SQL SECURITY DEFINER"  # a customer may call a form so
@@ -183,7 +186,7 @@ def make_records():
 	update_site_config("max_file_size", 12345678)
 	update_site_config("pause_scheduler", 1)
 	update_site_config("backup", {"excludes": ["Note"]})
-	user = {"doctype": "User", "email": "asha@example.com", "first_name": "Asha", "send_welcome_email": 0}
+	user = {"doctype": "User", "email": "ann@example.com", "first_name": "Ann", "send_welcome_email": 0}
 	frappe.get_doc(user | {"roles": [{"role": "Sales User"}], "new_password": PASSWORD}).insert()
 	update_site_config("data_versions", frappe.conf.data_versions | {"erpnext": "16.0.0"})
 	# Two that go off while a copy is made. The first when emails are held: nobody listens at its address, and
@@ -236,23 +239,30 @@ def fail():
 
 
 def read_settings():
-	books = frappe.get_doc("Accounts Settings")
 	today = frappe.utils.nowdate()
 	this_year = {"year_start_date": ("<=", today), "year_end_date": (">=", today)}
+	company = frappe.db.get_value("Company", {}, ["name", "country", "default_currency", "chart_of_accounts"])
+	address = {"address_line1": "200 Congress Ave", "city": "Austin", "state": "TX", "pincode": "78701"}
 	return {
-		"company": frappe.db.get_value(
-			"Company", {}, ["name", "country", "default_currency", "gstin", "chart_of_accounts"]
-		),
+		"company": company,
 		"year": [
 			d.strftime("%d %b")
 			for d in frappe.db.get_value("Fiscal Year", this_year, ["year_start_date", "year_end_date"])
 		],
 		"time zone": frappe.db.get_single_value("System Settings", "time_zone"),
-		"audit trail": books.enable_audit_trail,
-		"immutable ledger": books.enable_immutable_ledger,
-		# India Compliance queues this one, so it shows that queued work was finished before the company opened.
-		"journals tracked": frappe.db.get_value(
-			"Property Setter", {"doc_type": "Journal Entry", "property": "track_changes"}, "value"
+		# The engine queues this one, so it shows that queued work was finished before the company opened.
+		"time zone of the operator": frappe.db.get_value("User", "Administrator", "time_zone"),
+		"date": frappe.utils.formatdate("2026-12-25"),
+		"date on the screen": frappe.db.get_default("date_format"),
+		"unit": frappe.db.get_default("stock_uom"),
+		"page": frappe.db.get_single_value("Print Settings", "pdf_page_size"),
+		"address": get_address_display(address | {"country": "United States"}),
+		"immutable ledger": frappe.db.get_single_value("Accounts Settings", "enable_immutable_ledger"),
+		"tax on a new quote": get_default_taxes_and_charges(
+			"Sales Taxes and Charges Template", company=company[0]
+		)["taxes_and_charges"],
+		"tax accounts": frappe.get_all(
+			"Account", {"account_type": "Tax", "is_group": 0}, pluck="account_name"
 		),
 	}
 
@@ -405,7 +415,7 @@ class TestCompany(UnitTestCase):
 			"restic",
 			"workplace",
 			"build",
-			"set_up_for_india",
+			"set_up",
 			"note_versions",
 			"run_in",
 			"publish",
@@ -419,7 +429,7 @@ class TestCompany(UnitTestCase):
 		):
 			did["snapshots"].return_value = None
 			did["backup"].side_effect = KeyboardInterrupt
-			company.create("new.test.localhost", "X")
+			company.create("new.test.localhost", "X", "America/Chicago")
 		did["publish"].assert_called_once_with("new.test.localhost")
 		self.assertIn("is ready", shown.getvalue())
 		self.assertIn("bench backup-company new.test.localhost", shown.getvalue())
@@ -430,7 +440,7 @@ class TestCompany(UnitTestCase):
 		wait_for(NEW, process)
 		time.sleep(8)
 		kill(process)
-		self.refused("could not be made", "create-company", SITE, "--name", "")
+		self.refused("could not be made", *CREATE[:3], "", *CREATE[4:])
 		self.assertFalse([*Path().glob(f"{SITE}*/")])
 		self.assertEqual(traces(), before)
 
@@ -442,18 +452,18 @@ class TestCompany(UnitTestCase):
 		self.assertEqual(
 			inside("read_settings"),
 			{
-				"company": [
-					"Shah & Sons Pumps Pvt Ltd",
-					"India",
-					"INR",
-					CREATE[-1].upper(),
-					"India - Chart of Accounts",
-				],
-				"year": ["01 Apr", "31 Mar"],
-				"time zone": "Asia/Kolkata",
-				"audit trail": 1,
+				"company": [NAME, "United States", "USD", "United States - Chart of Accounts"],
+				"year": ["01 Jan", "31 Dec"],
+				"time zone": "America/Chicago",
+				"time zone of the operator": "America/Chicago",
+				"date": "12/25/2026",
+				"date on the screen": "mm/dd/yyyy",
+				"unit": "Unit",
+				"page": "Letter",
+				"address": "200 Congress Ave<br>\nAustin, TX 78701<br>\n",
 				"immutable ledger": 1,
-				"journals tracked": "1",
+				"tax on a new quote": None,
+				"tax accounts": ["Sales Tax Payable"],
 			},
 		)
 		other = company.settings_of(frappe.local.site)["db_name"]
@@ -474,14 +484,16 @@ class TestCompany(UnitTestCase):
 			"a-.localhost",
 			"a.localhost/b",
 		):
-			self.refused("can't be a company name", "create-company", name, "--name", "X")
+			self.refused("can't be a company name", "create-company", name, *CREATE[2:])
 		longest = "a" * 70 + ".localhost"
 		for kind in ("", ".backup"):
 			with company.locked(longest, kind):
 				os.remove(f"{longest}{kind}.lock")
 		wrong = ("create-company", "wrong.test.localhost", "--name", "X")
-		self.refused("GSTIN", *wrong, "--gstin", "27AABCD1234E1Z9")
-		self.refused("store doesn't answer", *wrong, RESTIC_REPOSITORY="/dev/null")
+		self.refused("Missing option '--time-zone'", *wrong)
+		for zone in ("Europe/London", "America/Nowhere", "Chicago"):
+			self.refused(f"{zone} isn't one of these time zones: America/", *wrong, "--time-zone", zone)
+		self.refused("store doesn't answer", *wrong, *CREATE[4:], RESTIC_REPOSITORY="/dev/null")
 		self.assertFalse([*Path().glob("wrong*/")])
 
 	def test_2_backup(self):
@@ -533,8 +545,8 @@ class TestCompany(UnitTestCase):
 		self.assertNotIn("skipped", done.output)
 		self.assertEqual(len(company.snapshots(SITE)), before + 1)
 		own = {
-			SITE: {"Shah & Sons Pumps Pvt Ltd", "Before the backup"},
-			"dev.localhost": {"Demo Pumps Pvt Ltd"},
+			SITE: {NAME, "Before the backup"},
+			"dev.localhost": {"Demo Pumps LLC"},
 		}
 		for site, texts in own.items():
 			dump = company.restic(site, "dump", "latest", "/backup/db.sql", capture_output=True).stdout
@@ -628,7 +640,7 @@ class TestCompany(UnitTestCase):
 		"""Works as a user of the company through the web server. Returns the titles that were there."""
 		web = requests.Session()
 		web.headers["Host"] = SITE
-		web.post(f"{WEB}/api/method/login", {"usr": "asha@example.com", "pwd": PASSWORD}).raise_for_status()
+		web.post(f"{WEB}/api/method/login", {"usr": "ann@example.com", "pwd": PASSWORD}).raise_for_status()
 		notes = web.get(f"{WEB}/api/resource/Note", params={"fields": '["title"]', "limit_page_length": 0})
 		web.post(f"{WEB}/api/resource/Note", json={"title": title}).raise_for_status()
 		return sorted(note["title"] for note in notes.json()["data"])
