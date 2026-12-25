@@ -10,7 +10,7 @@ ENV UV_CONSTRAINT=/home/frappe/pins/constraints.txt
 RUN --mount=type=secret,id=ca,uid=1000 <<'SH'
 set -eu
 if [ -s /run/secrets/ca ]; then
-  export GIT_SSL_CAINFO=/run/secrets/ca SSL_CERT_FILE=/run/secrets/ca NODE_EXTRA_CA_CERTS=/run/secrets/ca
+  export GIT_SSL_CAINFO=/run/secrets/ca SSL_CERT_FILE=/run/secrets/ca NODE_EXTRA_CA_CERTS=/run/secrets/ca REQUESTS_CA_BUNDLE=/run/secrets/ca
 fi
 while read -r app tag commit url; do
   if [ "$app" = frappe ]; then

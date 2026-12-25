@@ -10,6 +10,7 @@ cd "$(dirname "$0")/.."
 
 compose() { docker compose -f dev/compose.yaml "$@"; }
 compose build bench
+compose down --remove-orphans # also stops containers that a killed run left working
 for site in dev.localhost test.localhost; do
   compose run --rm -T bench bash -euc "
     if [ -e sites/$site/ready ]; then

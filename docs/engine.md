@@ -1,0 +1,22 @@
+# Engine facts, read in the pinned source
+
+Frappe 16.68.0, ERPNext 16.64.1, India Compliance 16.13.0. Read on 2026-12-25. Check a line again after an engine update. Paths are inside `apps/` of the engine.
+
+**Companies (the engine calls one a site)**
+
+- `bench new-site` gives every company a random database name, so a second restore can't land on the first one's database. `--source-sql` builds a company from a dump. `frappe/frappe/installer.py`
+- A dump does not carry `encryption_key` from `site_config.json`. Without the old key, stored passwords can't be read, and the engine silently makes a new key. `frappe/frappe/utils/password.py`
+- A company built from a dump starts with its scheduler off. `installer.py`, `_new_site`
+- The set-up wizard runs from code: `frappe.desk.page.setup_wizard.setup_wizard.setup_complete(args)`. If `email` is given it makes that user a System Manager. India Compliance also reads `company_gstin`, `default_gst_rate` and `enable_audit_trail`. `india_compliance/india_compliance/setup_wizard.py`
+- `bench backup` makes a gzip dump and tar files. Copying to outside storage is no longer part of Frappe.
+
+**Switches that matter to our rules**
+
+- Server scripts can be switched on only in `sites/common_site_config.json`, key `server_script_enabled`. Off when it is absent. `frappe/frappe/utils/safe_exec.py`
+- `System Health Report` already checks scheduler, workers, queues, email, errors, database size and storage for one company. System Manager only.
+
+**New in version 16, not in older documentation**
+
+- Flow: AI agents inside Frappe (`Flow Provider`, `Flow Model`, `Flow Agent`, `Flow Run`, `Flow Trigger`). It does nothing until a System Manager enters a provider key. Its assistant can change records by itself, which breaks our AI rules, so no customer role may hold System Manager or Flow User. T10 must read it before writing any AI code.
+- The rail at the left of the screen is the `Dock`; an app that extends another uses `mount_on` instead of its own app tile.
+- Tests: `from frappe.tests import IntegrationTestCase, UnitTestCase`.
