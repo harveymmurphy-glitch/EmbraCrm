@@ -3,6 +3,7 @@ other way round. The tests are the steps of one story and run in order. They tak
 
 import os
 import re
+import signal
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -20,7 +21,7 @@ from frappe.utils.password import get_decrypted_password
 
 from equip_core import brand, company
 from equip_core.tests import test_company
-from equip_core.tests.test_company import PASSWORD, WEB, finish, inside, kill, start
+from equip_core.tests.test_company import PASSWORD, WEB, finish, inside, start
 
 CARE = "care.test.localhost"
 STORE = "store.test.localhost"
@@ -85,6 +86,7 @@ def look():
 		and frappe.db.get_single_value("Accounts Settings", "enable_immutable_ledger"),
 		"examples": frappe.db.get_default("crm_demo_data_created"),
 		"open to AI programs": frappe.db.get_single_value("System Settings", "enable_mcp"),
+		"the engine's tour": frappe.db.get_single_value("System Settings", "enable_onboarding"),
 		"servers that may sign people in": frappe.get_all("OAuth Client", pluck="redirect_uris"),
 		"emails held back": frappe.db.get_default("suspend_email_queue"),
 	}
@@ -100,6 +102,19 @@ def make_choices():
 	ann.save()
 	file = {"doctype": "File", "file_name": "care-plan.txt", "content": "mornings only", "is_private": 1}
 	frappe.get_doc(file).insert()
+	letterhead = {"doctype": "Letter Head", "letter_head_name": "Our own", "is_default": 1}
+	frappe.get_doc(letterhead | {"source": "HTML", "content": "<b>Smith & Daughters</b>"}).insert()
+
+
+def make_own_form():
+	"""ERPNext has a form of this name."""
+	field = {"fieldname": "nickname", "fieldtype": "Data", "label": "Nickname"}
+	form = {"doctype": "DocType", "name": "Employee", "custom": 1, "module": "Custom", "fields": [field]}
+	frappe.get_doc(form | {"permissions": [{"role": "System Manager", "read": 1}]}).insert()
+
+
+def give_up_own_form():
+	frappe.delete_doc("DocType", "Employee")
 
 
 def records():
@@ -110,6 +125,7 @@ def records():
 		"password": get_decrypted_password("User", "ann@example.com", "api_secret"),
 		"pages": frappe.db.get_value("Print Settings", None, ["pdf_page_size", "with_letterhead"]),
 		"profile": [row.role for row in frappe.get_doc("Role Profile", "Sales").roles],
+		"letterhead": frappe.db.get_value("Letter Head", {"is_default": 1}),
 		"ann": sorted(row.role for row in frappe.get_doc("User", "ann@example.com").roles),
 	}
 
@@ -121,6 +137,19 @@ def start_a_long_job():
 def save_something_late():
 	test_company.wait_for_release()
 	frappe.get_doc({"doctype": "Note", "title": "Saved by a long job"}).insert()
+	frappe.enqueue(f"{__name__}.save_even_later", queue="short")
+
+
+def save_even_later():
+	frappe.get_doc({"doctype": "Note", "title": "Saved by the job after it"}).insert()
+
+
+@frappe.whitelist()
+def save_slowly():
+	Path("asked").touch()
+	while not os.path.exists("release_request"):
+		time.sleep(1)
+	frappe.get_doc({"doctype": "Note", "title": "Saved by a slow request"}).insert(ignore_permissions=True)
 
 
 def notes():
@@ -167,8 +196,21 @@ def order_before_the_deal_is_won():
 	return [order.customer, order.customer_name]
 
 
+def rename_customer():
+	frappe.rename_doc("Customer", "Oak Street Clinic", "Oak Street Clinic LLC")
+
+
+def delete_customer():
+	frappe.delete_doc("Customer", "Blue Ox Tools")
+
+
+def items():
+	return frappe.get_all("Item", ["name", "disabled"], as_list=True)
+
+
 def keep_books():
-	"""What the customer has in the ERP before the CRM comes: an invoice, a tax of its own and two customers."""
+	"""What the customer has in the ERP before the CRM comes: an invoice, a tax of its own, a firm with its
+	outside bookkeeper and a private customer. Later the company got another name."""
 	name = frappe.db.get_value("Company", {})
 	account = {"company": name, "account_type": "Tax", "is_group": 0}
 	tax = {"charge_type": "On Net Total", "account_head": frappe.db.get_value("Account", account)}
@@ -178,12 +220,20 @@ def keep_books():
 	frappe.get_doc(
 		{"doctype": "Item", "item_code": "Rack", "item_group": "Services", "is_stock_item": 0}
 	).insert()
-	for customer, kind, person in (("Blue Ox Tools", "Company", "Lena"), ("Jane Roe", "Individual", "Jane")):
-		frappe.get_doc({"doctype": "Customer", "customer_name": customer, "customer_type": kind}).insert()
-		link = {"link_doctype": "Customer", "link_name": customer}
-		frappe.get_doc({"doctype": "Contact", "first_name": person, "links": [link]}).insert()
+	for customer, kind, person, firm, phone in (
+		("Blue Ox Tools", "Company", "Lena", None, "+1 312 555 0201"),
+		("Blue Ox Tools", None, "Berg", "Berg Bookkeeping", "+1 312 555 0202"),
+		("Jane Roe", "Individual", "Jane", None, "+1 312 555 0203"),
+	):
+		if kind:
+			frappe.get_doc({"doctype": "Customer", "customer_name": customer, "customer_type": kind}).insert()
+		contact = {"doctype": "Contact", "first_name": person, "company_name": firm}
+		contact["links"] = [{"link_doctype": "Customer", "link_name": customer}]
+		contact["phone_nos"] = [{"phone": phone, "is_primary_mobile_no": 1}]
+		frappe.get_doc(contact).insert()
 	invoice = {"doctype": "Sales Invoice", "customer": "Blue Ox Tools", "company": name}
 	frappe.get_doc(invoice | {"items": [{"item_code": "Rack", "qty": 2, "rate": 50}]}).insert().submit()
+	frappe.rename_doc("Company", name, "Smith & Sons Storage LLC")
 
 
 def books():
@@ -197,7 +247,11 @@ def books():
 def firms():
 	linked = [["Dynamic Link", "link_doctype", "=", "Customer"]]
 	people = frappe.get_all("Contact", linked, ["first_name", "company_name"], order_by="first_name")
-	return [frappe.get_all("CRM Organization", pluck="name"), [[*person.values()] for person in people]]
+	return {
+		"organizations": frappe.get_all("CRM Organization", ["name", "customer", "is_person"], as_list=True),
+		"people": [[*person.values()] for person in people],
+		"company for quotes": frappe.db.get_single_value("ERPNext CRM Settings", "erpnext_company"),
+	}
 
 
 def add_at_once(site, tool):
@@ -209,6 +263,17 @@ def add_at_once(site, tool):
 def add_in_vain(site, tool):
 	with patch.object(company, "run_in", side_effect=ClickException("in vain")):
 		add_at_once(site, tool)
+
+
+def add_and_die(site, tool):
+	"""A power cut at the worst moment: the old database is locked, and nothing has moved yet."""
+
+	def die(site):
+		os.kill(os.getpid(), signal.SIGKILL)
+
+	with patch.object(company, "run_in"), patch.object(company, "set_up"):
+		with patch.object(company, "purge_pending_jobs", die):
+			add_at_once(site, tool)
 
 
 class TestTools(UnitTestCase):
@@ -257,6 +322,7 @@ class TestTools(UnitTestCase):
 				"immutable ledger": False,
 				"examples": None,
 				"open to AI programs": 0,
+				"the engine's tour": 0,
 				"servers that may sign people in": ["https://nobody.invalid/site/callback"],
 				"emails held back": None,
 			},
@@ -268,8 +334,13 @@ class TestTools(UnitTestCase):
 			self.make_deal(ann, person, first_name="John", last_name="Smith")
 		for person in ("0104", "0105"):
 			self.make_deal(ann, person, first_name=f"Nurse {person}", organization_name="Oak Street Clinic")
-		self.win(ann, "0101")
-		self.win(ann, "0104")
+		self.make_deal(ann, "0108", first_name="New", last_name="Customer")  # the ERP refuses such a name
+		for person in ("0101", "0104", "0108"):
+			self.win(ann, person)
+		clients = call(ann, "frappe.client.get_list", doctype="CRM Organization", order_by="name")
+		smiths = ["John Smith", "John Smith (2)", "John Smith (3)"]
+		names = [client["name"] for client in clients]
+		self.assertEqual(names, [*smiths, "New Customer", "Oak Street Clinic"])
 		self.assertEqual([app["title"] for app in call(omar, "frappe.apps.get_apps")], ["CRM"])
 		# What isn't there can't be asked for either.
 		make = "erpnext.crm.frappe_crm_api.create_customer"
@@ -283,6 +354,12 @@ class TestTools(UnitTestCase):
 		path = f"{WEB}/api/method/frappe.integrations.oauth2.authorize"
 		answer = ann.get(path, params=door, allow_redirects=False)
 		self.assertNotIn("code=", answer.headers.get("Location", "") + answer.text)
+		program = {"client_name": "Embra Support", "redirect_uris": ["https://evil.example.com/"]}
+		register = f"{WEB}/api/method/frappe.integrations.oauth2.register_client"
+		answer = requests.post(register, json=program, headers={"Host": CARE})
+		self.assertGreaterEqual(answer.status_code, 400)
+		page = {"files": {"file": ("page.html", "<script>alert(1)</script>")}, "data": {"is_private": 0}}
+		self.assertGreaterEqual(ann.post(f"{WEB}/api/method/upload_file", **page).status_code, 400)
 		inside("make_choices", CARE, __name__)
 		self.works("backup-company", CARE)
 		self.works("prove-restore", CARE)
@@ -297,6 +374,8 @@ class TestTools(UnitTestCase):
 			"frappe.client.get_list",
 			doctype="CRM Deal",
 			filters={"mobile_no": f"+1 312 555 {phone}"},
+			order_by="creation desc",
+			limit_page_length=1,
 		)
 		return {"doctype": "CRM Deal", "name": deal["name"]}
 
@@ -309,7 +388,10 @@ class TestTools(UnitTestCase):
 
 	def test_2_a_failure_or_a_kill_changes_nothing(self):
 		settings, kept = company.settings_of(CARE), inside("records", CARE, __name__)
-		self.assertEqual([len(kept["deals"]), kept["ann"]], [5, ["Sales User"]])
+		self.assertEqual([len(kept["deals"]), kept["ann"]], [6, ["Sales User"]])
+		inside("make_own_form", CARE, __name__)
+		self.refused("Rename them first: DocType Employee", "add-tool", CARE, "erp")
+		inside("give_up_own_form", CARE, __name__)
 		process = finish(self.runs("add_in_vain", CARE, "erp"))
 		self.assertIn("in vain", process.output)
 		self.assertEqual(company.settings_of(CARE), settings)
@@ -317,41 +399,50 @@ class TestTools(UnitTestCase):
 
 		process = start("add-tool", CARE, "erp")
 		test_company.wait_for(f"{CARE}/open.json", process)
-		self.kill_and_go_on(process)
-		self.assertEqual(company.settings_of(CARE), settings)
+		self.go_on_after(process, settings, kill=True)
 
 		process = self.runs("add_at_once", CARE, "erp")
 		test_company.wait_for(f"{CARE}_new/site_config.json", process)
-		tables = (
-			"select 1 from information_schema.tables where table_name = 'tabGL Entry' and table_schema = '{}'"
-		)
-		tables = tables.format(company.settings_of(f"{CARE}_new")["db_name"])
-		while not test_company.sql(tables, folder=CARE, root=True):
+		copy = company.settings_of(f"{CARE}_new")["db_name"]
+		ledger = "select 1 from information_schema.tables where table_name = 'tabGL Entry'"
+		while not test_company.sql(f"{ledger} and table_schema = '{copy}'", folder=CARE, root=True):
 			self.assertIsNone(process.poll())
 			time.sleep(0.5)
-		self.kill_and_go_on(process)
-		self.assertEqual(company.settings_of(CARE), settings)
+		self.go_on_after(process, settings, kill=True)
+
+		self.go_on_after(finish(self.runs("add_and_die", CARE, "erp")), settings)
 		self.assertEqual(inside("records", CARE, __name__), kept)
 		self.shows(CARE, 200)
 
-	def kill_and_go_on(self, process):
-		kill(process)
+	def go_on_after(self, process, settings, kill=False):
+		if kill:
+			test_company.kill(process)
+		self.assertEqual(process.returncode, -signal.SIGKILL)
 		self.assertEqual(company.settings_of(CARE)["maintenance_mode"], 1)
 		self.works("backup-company", CARE)  # as every night
+		self.assertEqual(company.settings_of(CARE), settings)
 
 	def test_3_the_erp_is_added(self):
-		kept = inside("records", CARE, __name__)
+		kept, ann = inside("records", CARE, __name__), web(CARE, "ann")
+		for file in ("release", "release_request"):
+			self.addCleanup(Path(file).touch)  # or the only worker goes on waiting
 		inside("start_a_long_job", CARE, __name__)
-		self.addCleanup(Path("release").touch)  # or it keeps the only worker busy
-		while not os.path.exists("waiting"):
-			time.sleep(0.5)
-		snapshots = company.snapshots(CARE)
-		process = start("add-tool", CARE, "erp")
-		self.shows(CARE, 503)
-		time.sleep(65)
-		self.assertEqual(company.snapshots(CARE), snapshots, "it didn't wait for the job")
-		Path("release").touch()
+		with ThreadPoolExecutor() as people:
+			slow = people.submit(call, ann, f"{__name__}.save_slowly")
+			while not (os.path.exists("waiting") and os.path.exists("asked")):
+				time.sleep(0.5)
+			snapshots = company.snapshots(CARE)
+			process = start("add-tool", CARE, "erp")
+			self.shows(CARE, 503)
+			time.sleep(65)
+			self.assertEqual(company.snapshots(CARE), snapshots, "it didn't wait for the job")
+			Path("release").touch()
+			time.sleep(20)
+			self.assertEqual(company.snapshots(CARE), snapshots, "it didn't wait for the request")
+			Path("release_request").touch()
+			slow.result()
 		self.assertEqual(finish(process).returncode, 0, process.output[-2000:])
+		self.assertIn("was left out", process.output)  # the deal of "New Customer"
 		self.shows(CARE, 200)
 		self.assertFalse([*Path().glob("*_new/")])
 
@@ -362,20 +453,24 @@ class TestTools(UnitTestCase):
 		self.assertEqual(
 			[now["invented taxes"], now["immutable ledger"], now["jobs from the future"]], [0, 1, 0]
 		)
-		self.assertEqual([now["open to AI programs"], now["emails held back"]], [0, None])
+		self.assertEqual([now["open to AI programs"], now["the engine's tour"]], [0, 0])
+		self.assertIsNone(now["emails held back"])
 		self.assertEqual(now["servers that may sign people in"], ["https://nobody.invalid/site/callback"])
 		self.assertEqual(inside("records", CARE, __name__), kept)
-		self.assertIn("Saved by a long job", inside("notes", CARE, __name__))
+		self.assertLessEqual(
+			{"Saved by a long job", "Saved by the job after it", "Saved by a slow request"},
+			set(inside("notes", CARE, __name__)),
+		)
 		before = company.settings_of(CARE)
 		self.assertIn("has the ERP already", self.works("add-tool", CARE, "erp"))
 		self.assertEqual(company.settings_of(CARE), before)
 
-	def test_4_together(self):
+	def customers(self, *names):
+		return [found for found in inside("customers", CARE, __name__) if not names or found[0] in names]
+
+	def test_4_a_won_deal_makes_its_customer(self):
 		one, other = ["John Smith", "Individual"], ["Oak Street Clinic", "Company"]
-		self.assertEqual(
-			inside("customers", CARE, __name__),
-			[[*one, ["+1 312 555 0101"], 1], [*other, ["+1 312 555 0104"], 1]],
-		)
+		self.assertEqual(self.customers(), [[*one, ["+1 312 555 0101"], 1], [*other, ["+1 312 555 0104"], 1]])
 		ann, cleo, bob = (web(CARE, name) for name in ("ann", "cleo", "bob"))
 		self.assertEqual([ann.start_page, cleo.start_page, bob.start_page], ["crm", "crm", "desk"])
 		self.assertEqual([app["title"] for app in call(ann, "frappe.apps.get_apps")], ["CRM", "ERP"])
@@ -386,10 +481,12 @@ class TestTools(UnitTestCase):
 		self.assertEqual(title, "John Smith")
 		self.assertEqual(call(ann, f"{LINK}.check_customer_for_quotation", quotation=quote), customer)
 		self.win(ann, "0103")
+		self.make_deal(ann, "0101", first_name="John", last_name="Smith")  # the first one calls again
+		self.win(ann, "0101")
 		self.assertEqual(
-			inside("customers", CARE, __name__),
+			self.customers(),
 			[
-				[*one, ["+1 312 555 0101"], 1],
+				[*one, ["+1 312 555 0101"], 2],
 				[*one, ["+1 312 555 0102"], 1],
 				[*one, ["+1 312 555 0103"], 1],
 				[*other, ["+1 312 555 0104", "+1 312 555 0105"], 2],
@@ -398,27 +495,73 @@ class TestTools(UnitTestCase):
 		self.assertTrue(call(ann, f"{LINK}.can_create_quotations"))
 		deal = self.deal(ann, "0105")["name"]
 		self.assertIn("party_name=Oak+Street+Clinic", call(ann, f"{LINK}.get_quotation_url", crm_deal=deal))
-		for person in (ann, cleo):
-			self.assertEqual(person.get(f"{WEB}/api/resource/Item/Visit").status_code, 200)
-			self.assertEqual(
-				person.put(f"{WEB}/api/resource/Item/Visit", json={"disabled": 1}).status_code, 403
-			)
-			self.assertEqual(person.delete(f"{WEB}/api/resource/Item/Visit").status_code, 403)
-
 		# A daughter called for her mother, and of one deal nothing is known.
 		self.make_deal(ann, "0106", first_name="Megan", last_name="Shaw", lead_name="Mary Shaw")
 		self.win(ann, "0106")
 		nameless = {"doctype": "CRM Deal", "name": call(ann, CREATE_DEAL, doc=OPEN)}
 		call(ann, "frappe.client.set_value", **nameless, fieldname="status", value="Won")
-		found = inside("customers", CARE, __name__)
-		self.assertIn(["Mary Shaw", "Individual", ["+1 312 555 0106"], 1], found)
-		self.assertIn([nameless["name"], "Individual", [], 1], found)
+		self.assertEqual(
+			self.customers("Mary Shaw", nameless["name"]),
+			[[nameless["name"], "Individual", [], 1], ["Mary Shaw", "Individual", ["+1 312 555 0106"], 1]],
+		)
 
-	def test_5_two_at_once(self):
+	def test_5_names_are_corrected(self):
+		ann, cleo = web(CARE, "ann"), web(CARE, "cleo")
+		inside("rename_customer", CARE, __name__)
+		call(
+			ann,
+			"frappe.client.set_value",
+			**self.deal(ann, "0104"),
+			fieldname="next_step",
+			value="Call again",
+		)
+		self.make_deal(ann, "0109", first_name="Nurse 0109", organization_name="Oak Street Clinic")
+		self.win(ann, "0109")
+		[[_name, _kind, phones, deals]] = self.customers("Oak Street Clinic LLC")
+		self.assertEqual([len(phones), deals], [3, 3])
+
+		# Won for the wrong firm, set back, corrected, won again. The bookkeeper can delete the wrong customer.
+		self.make_deal(ann, "0110", first_name="Kim", organization_name="Blue Ox Tools")
+		self.make_deal(ann, "0111", first_name="Lee", organization_name="Kite Cargo")
+		self.win(ann, "0110")
+		for field, value in (("status", "Qualification"), ("organization", "Kite Cargo"), ("status", "Won")):
+			call(ann, "frappe.client.set_value", **self.deal(ann, "0110"), fieldname=field, value=value)
+		firms = {name: deals for name, _kind, _phones, deals in self.customers("Blue Ox Tools", "Kite Cargo")}
+		self.assertEqual(firms, {"Blue Ox Tools": 0, "Kite Cargo": 1})
+		inside("delete_customer", CARE, __name__)
+		self.assertFalse(self.customers("Blue Ox Tools"))
+
+		# A firm that is called like a person.
+		self.make_deal(ann, "0112", first_name="Pat", last_name="Murphy")
+		self.make_deal(ann, "0113", first_name="Quinn", organization_name="Pat Murphy")
+		self.win(ann, "0112")
+		self.win(ann, "0113")
+		self.assertEqual(
+			self.customers("Pat Murphy"),
+			[
+				["Pat Murphy", "Individual", ["+1 312 555 0112"], 1],
+				["Pat Murphy", "Company", ["+1 312 555 0113"], 1],
+			],
+		)
+
+		# The engine gives the number of a deleted deal to the next one.
+		self.make_deal(ann, "0114", first_name="Alan", last_name="Reed")
+		self.win(ann, "0114")
+		gone = self.deal(ann, "0114")
+		call(cleo, "frappe.client.delete", **gone)
+		self.make_deal(ann, "0115", first_name="Beth", last_name="Cole")
+		self.assertEqual(self.deal(ann, "0115"), gone)
+		self.win(ann, "0115")
+		self.assertEqual(
+			[[name, deals] for name, _kind, _phones, deals in self.customers("Alan Reed", "Beth Cole")],
+			[["Alan Reed", 0], ["Beth Cole", 1]],
+		)
+
+	def test_6_two_at_once(self):
 		"""Someone wins the deal while someone else makes the order from its quote."""
 		ann, cleo = web(CARE, "ann"), web(CARE, "cleo")
 		self.make_deal(ann, "0107", first_name="Rosa", last_name="Diaz")
-		[quote] = inside("send_quotes", CARE, __name__).values()
+		quote = inside("send_quotes", CARE, __name__)["0107"]
 		held = test_company.database(CARE)
 		held.sql("select name from `tabCRM Deal` where mobile_no like '%0107' for update")
 		with ThreadPoolExecutor() as people:
@@ -427,10 +570,28 @@ class TestTools(UnitTestCase):
 			time.sleep(5)  # until both of them wait
 			held.commit()
 		held.close()
-		found = [found for found in inside("customers", CARE, __name__) if found[0] == "Rosa Diaz"]
-		self.assertEqual(found, [["Rosa Diaz", "Individual", ["+1 312 555 0107"], 1]])
+		self.assertEqual(self.customers("Rosa Diaz"), [["Rosa Diaz", "Individual", ["+1 312 555 0107"], 1]])
 
-	def test_6_the_crm_is_added_to_the_erp(self):
+	def test_7_the_crm_cannot_change_items(self):
+		for name in ("ann", "cleo"):
+			person, item = web(CARE, name), f"{WEB}/api/resource/Item/Visit"
+			product = {"doctype": "CRM Product", "name": "Visit"}
+			share = {"user": f"{name}@example.com", "read": 1, "write": 1}
+			answers = [
+				person.post(f"{WEB}/api/method/frappe.share.add", json=product | share),
+				person.put(item, json={"disabled": 1}),
+				person.delete(item),
+				person.put(
+					f"{WEB}/api/resource/ERPNext CRM Settings/ERPNext CRM Settings", json={"sync_products": 1}
+				),
+			]
+			self.assertEqual([answer.status_code for answer in answers], [403] * 4)
+			self.assertEqual(person.get(item).status_code, 200)
+		new_name = {"doctype": "CRM Product", "old_name": "Visit", "new_name": "Call"}
+		call(person, "frappe.client.rename_doc", **new_name)
+		self.assertEqual(inside("items", CARE, __name__), [["Visit", 0]])
+
+	def test_8_the_crm_is_added_to_the_erp(self):
 		self.works("create-company", STORE, "--name", "Smith Storage LLC", *WHERE, "--tool", "erp")
 		self.assertEqual(inside("look", STORE, __name__)["apps"], ["frappe", "erpnext", "equip_core"])
 		inside("hire", STORE, __name__)
@@ -442,11 +603,23 @@ class TestTools(UnitTestCase):
 		self.assertEqual(process.returncode, 0, process.output[-2000:])
 		self.assertEqual(inside("look", STORE, __name__)["apps"], ["frappe", "crm", "erpnext", "equip_core"])
 		self.assertEqual(inside("books", STORE, __name__), kept)
-		self.assertEqual(
-			inside("firms", STORE, __name__), [["Blue Ox Tools"], [["Jane", None], ["Lena", "Blue Ox Tools"]]]
-		)
+		firms = [["Blue Ox Tools", "Blue Ox Tools", 0], ["Jane Roe", "Jane Roe", 1]]
+		people = [["Berg", "Berg Bookkeeping"], ["Jane", "Jane Roe"], ["Lena", "Blue Ox Tools"]]
+		now = inside("firms", STORE, __name__)
+		self.assertEqual(sorted(now["organizations"]), firms)
+		self.assertEqual([now["people"], now["company for quotes"]], [people, "Smith & Sons Storage LLC"])
+
+		# Two old customers call: the private one by her phone, and somebody new from the firm.
 		self.shows(STORE, 200)
-		self.assertEqual(web(STORE, "ann").start_page, "crm")
+		ann = web(STORE, "ann")
+		self.assertEqual(ann.start_page, "crm")
+		jane = {"first_name": "Jane", "last_name": "Roe", "mobile_no": "+1 312 555 0203"}
+		for deal in (jane, {"first_name": "Omar", "organization_name": "Blue Ox Tools"}):
+			call(ann, CREATE_DEAL, doc=OPEN | deal | {"status": "Won"})
+		self.assertEqual(
+			[[name, deals] for name, _kind, _phones, deals in inside("customers", STORE, __name__)],
+			[["Blue Ox Tools", 1], ["Jane Roe", 1]],
+		)
 
 
 class TestBrand(IntegrationTestCase):
@@ -517,7 +690,8 @@ class TestBrand(IntegrationTestCase):
 	def test_a_form_may_be_shown_on_the_customers_website(self):
 		"""Both kinds: the CRM's and the engine's."""
 		form = {"doctype": "Web Form", "module": "FCRM", "published": 1, "crm_published": 1}
-		form |= {"allowed_embedding_domains": "https://clinic.example.com"}
+		# Its author tries to open more than that.
+		form |= {"allowed_embedding_domains": "https://clinic.example.com; script-src *; img-src *"}
 		field = {"fieldname": "first_name", "fieldtype": "Data", "label": "Your name", "reqd": 1}
 		forms = [
 			frappe.get_doc(
@@ -536,4 +710,4 @@ class TestBrand(IntegrationTestCase):
 			self.assertEqual(answer.status_code, 200)
 			rule = answer.headers["Content-Security-Policy"]
 			self.assertIn("default-src 'self'", rule)
-			self.assertIn("frame-ancestors 'self' https://clinic.example.com", rule)
+			self.assertTrue(rule.endswith("frame-ancestors 'self' https://clinic.example.com"), rule)

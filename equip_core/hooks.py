@@ -15,7 +15,16 @@ override_whitelisted_methods = {
 	"crm.fcrm.doctype.erpnext_crm_settings.erpnext_crm_settings.check_customer_for_quotation": "equip_core.customers.of_quotation",
 }
 doc_events = {
-	"CRM Deal": {"on_update": "equip_core.customers.on_deal"},
+	"CRM Deal": {
+		"before_insert": "equip_core.clients.find_client",
+		"on_update": "equip_core.customers.on_deal",
+	},
+	"CRM Organization": {"after_insert": "equip_core.clients.note_new"},
+	"Contact": {"after_insert": "equip_core.clients.note_new"},
+	"Customer": {
+		"after_rename": "equip_core.customers.on_rename",
+		"on_trash": "equip_core.customers.on_trash",
+	},
 	"Sales Order": {"before_insert": "equip_core.customers.on_order"},
 }
 get_website_user_home_page = "equip_core.brand.start_page"

@@ -37,7 +37,7 @@ from frappe.utils.scheduler import enable_scheduler
 from packaging.version import Version
 from rq import Queue
 
-from equip_core import brand, customers
+from equip_core import brand, clients, customers
 
 # The tools that a customer buys, and the engine's names for them.
 APPS = {tool.lower(): app for app, tool in brand.TOOLS.items()}
@@ -85,13 +85,18 @@ def add_tool(site, tool):
 		if APPS[tool] in frappe.get_installed_apps():
 			echo(f"{site} has the {tool.upper()} already.")
 			return
+		clashes = name_clashes(APPS[tool])
+		if clashes:
+			raise ClickException(f"The {tool.upper()} has these too. Rename them first: {', '.join(clashes)}")
 		settings = settings_of(site)
 		# As long as this file is there, the next command opens the company again, even if this one is killed.
 		write_settings(f"{site}/open.json", settings)
 		try:
-			write_settings(f"{site}/site_config.json", settings | closed(settings["db_name"]))
+			# No bench_id here as in a copy, or jobs that are still running would add others that nobody runs.
+			pause = {"maintenance_mode": 1, "allow_reads_during_maintenance": 0}
+			write_settings(f"{site}/site_config.json", settings | pause)
 			echo(f"{site} is closed for some minutes.")
-			wait_until_idle(site)
+			wait_until_idle(site, settings["db_user"])
 			backup(site)
 			with workplace(site):
 				damage = rebuild(site, "latest", hold=False)
@@ -100,14 +105,14 @@ def add_tool(site, tool):
 				choices = customers_choices()
 				run_in(f"{site}_new", "install-app", APPS[tool])
 				connect(f"{site}_new")
+				set_up(settings["company_name"], frappe.get_system_settings("time_zone"), tool == "erp")
 				for doctype, name, values in choices:
 					frappe.get_doc(doctype, name).update(values).save()
-				set_up(settings["company_name"], frappe.get_system_settings("time_zone"), tool == "erp")
+				frappe.db.commit()
 				run_in(f"{site}_new", "execute", "equip_core.company.finish_jobs")
 				publish(site)
 		except BaseException:
-			with suppress(FileNotFoundError):
-				os.rename(f"{site}/open.json", f"{site}/site_config.json")
+			reopen(site)
 			raise
 	wait_until_served(site)
 	echo(f"{site} has the {tool.upper()} now.")
@@ -196,9 +201,15 @@ def locked(site, kind="", wait=0):
 		# A kill in add_tool() or in the last moment of publish() left the company closed. If this command holds
 		# the lock already, it is closed on purpose.
 		if lock.lock_counter == 1:
-			with suppress(FileNotFoundError):
-				os.rename(f"{site}/open.json", f"{site}/site_config.json")
+			reopen(site)
 		yield
+
+
+def reopen(site):
+	with suppress(FileNotFoundError):
+		user = json.loads(Path(site, "open.json").read_text())["db_user"]
+		database_root().sql(f"alter user if exists `{user}`@`%` account unlock")
+		os.rename(f"{site}/open.json", f"{site}/site_config.json")
 
 
 @contextmanager
@@ -287,10 +298,11 @@ def set_up(company_name, time_zone, books):
 	# Always the same order, whichever came first, and ours last, so that it has the last word.
 	update_installed_apps_order([*tools, "frappe", "equip_core"])
 	if "crm" in tools:
+		clients.prepare()
 		# Or the CRM asks the first administrator what is settled here, and fills the company with examples.
 		frappe.get_doc("FCRM Settings").update({"setup_completed": 1, "currency": "USD"}).save()
 	if len(tools) == 2:
-		customers.connect(company_name)
+		customers.connect()
 	brand.apply()
 	frappe.db.commit()
 	note_versions()
@@ -302,8 +314,13 @@ def set_region():
 		"date_format": "mm/dd/yyyy",
 		"enable_mcp": 0,  # the engine's door for outside AI programs, which it leaves open
 		"enable_onboarding": 0,  # a tour of the engine under its own name
+		# A page that somebody uploads and everybody may open could act as whoever opens it.
+		"only_allow_system_managers_to_upload_public_files": 1,
 	}
 	frappe.get_doc("System Settings").update(settings).save()
+	# The engine lets any stranger register a program, which then needs one click of a signed-in person.
+	programs = {"enable_dynamic_client_registration": 0, "show_auth_server_metadata": 0}
+	frappe.get_doc("OAuth Settings").update(programs | {"show_protected_resource_metadata": 0}).save()
 	frappe.get_doc("Print Settings").update({"pdf_page_size": "Letter"}).save()
 	# Until now the engine counted in Indian time. So these jobs seem to come from the future, and none of them,
 	# not even the one that sends email, would run for half a day.
@@ -384,21 +401,37 @@ def switch_senders(old, new):
 	frappe.clear_cache()  # the engine remembers which ones are on
 
 
-def wait_until_idle(site):
-	"""A web process remembers for a minute that the company was open, and a job knows nothing of closing."""
+def wait_until_idle(site, user):
+	"""A web process remembers for a minute that the company was open. What people and jobs began until then may take
+	longer, and would be lost although they were told that it is saved. Each of them holds a connection."""
 	time.sleep(60)
+	root = database_root()
 	for _ in range(600):
-		if not any_job_pending(site):
+		connections = root.sql("select 1 from information_schema.processlist where user = %s", user)
+		if not connections and not any_job_pending(site):
 			return
 		time.sleep(1)
-	raise ClickException(f"The background jobs of {site} don't come to an end. Try again later.")
+	raise ClickException(f"Somebody or something still works in {site}. Try again later.")
+
+
+def name_clashes(app):
+	"""What the customer has made and the app would replace, because it brings one of the same name."""
+	own = {"DocType": {"custom": 1}, "Report": {"is_standard": "No"}, "Print Format": {"standard": "No"}}
+	found = []
+	for kind, made_here in own.items():
+		for name in frappe.get_all(kind, made_here, pluck="name"):
+			file = f"*/{frappe.scrub(kind)}/{frappe.scrub(name)}/{frappe.scrub(name)}.json"
+			if any(Path(frappe.get_app_path(app)).glob(file)):
+				found.append(f"{kind} {name}")
+	return found
 
 
 def customers_choices():
-	"""What the customer may have changed and ERPNext's installer sets back: how pages are printed, and which
-	roles a profile gives."""
-	names = [("Print Settings", "Print Settings")]
-	names += [("Role Profile", name) for name in frappe.get_all("Role Profile", pluck="name")]
+	"""What the customer may have changed and ERPNext's installer sets back: how pages are printed, the default
+	letterhead, which roles a profile gives, the engine's tour."""
+	names = [("Print Settings", "Print Settings"), ("System Settings", "System Settings")]
+	for doctype in ("Role Profile", "Letter Head"):
+		names += [(doctype, name) for name in frappe.get_all(doctype, pluck="name")]
 	return [(*name, frappe.get_doc(*name).as_dict(no_default_fields=True)) for name in names]
 
 

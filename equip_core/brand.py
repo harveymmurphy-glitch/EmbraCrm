@@ -59,8 +59,9 @@ def stay_here(request, response):
 	"""Forbids browsers to load, ask or send anything beyond this server. The CRM, for one, takes a script from
 	its maker's server into every page, and whoever controls that script could read every record."""
 	headers = frappe.local.response_headers
-	# A form that a customer shows in its own website says which websites those are.
-	frames = headers.get(RULE) or response.headers.get(RULE) or "frame-ancestors 'self'"
+	# A form that a customer shows in its own website says which websites those are. Whatever else its author has
+	# written behind them would loosen this rule.
+	frames = (headers.get(RULE) or response.headers.get(RULE) or "frame-ancestors 'self'").partition(";")[0]
 	# In development, live updates come from a port of their own.
 	live = f"{request.host.partition(':')[0]}:{frappe.conf.socketio_port}"
 	headers[RULE] = (
