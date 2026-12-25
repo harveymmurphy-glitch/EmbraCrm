@@ -40,6 +40,7 @@ Only add to this file. Decisions carry their reason. Each session adds up to thr
 - 2026-12-25 T02b, spec audit round 1: rejected with 11 findings, all taken into the spec. The ones that matter most: a proof on the server that made the copy passes from restic's cache although the store is damaged; an emptied `sites` volume reported success; a monitor tells a person only when a check changes, so each kind of fault needs its own check.
 - 2026-12-25 US1: the settings part of AGENTS.md says United States now, and points to docs/blueprint/6-united-states.md for whatever the prompt and the blueprint say about India. The time zone of a new company has no default, because a wrong one would go unnoticed. A development system made before US1 has India Compliance in its companies: throw it away once with `docker compose -f dev/compose.yaml down -v`.
 - 2026-12-25 For T03, seen on the screen of a salesperson: the start page shows the ERPNext logo and name, which our product may not carry; amounts show as "$ 4,850.00" with a space; times have no AM and PM.
+- 2026-12-25 US2: first draft of docs/blueprint/6-united-states.md. Read for it that day, among others: IRS on the 1099-NEC (https://www.irs.gov/node/134536), Intuit on its partner program (https://developer.intuit.com/app/developer/qbo/docs/get-started/partner-faq), Twilio and Microsoft on registering text messages, the FCC's rule on "STOP" (Federal Register, 26 October 2026), Odoo's price page. Laws come partly from summaries; each task reads the official source again.
 
 ## Sessions
 
