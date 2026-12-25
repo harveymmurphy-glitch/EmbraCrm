@@ -3,7 +3,7 @@
 ## RESUME HERE
 
 - Task: T01 (learn the framework; repository, tests, environments). Status: doing. Done in it: spec (docs/tasks/T01.md), pinned engine image, set-up script, commit hook, first tests pass.
-- Exact next action: get dev/test_setup.sh to pass, then ask the T01 auditor for round 2. T02a is being drafted in /tmp/t02a_tree until T01 is tagged.
+- Exact next action: dev/test_setup.sh is running on this commit; when it passes, ask the T01 auditor for round 2. T02a is being drafted in /tmp/t02a_tree until T01 is tagged.
 - Last approved tag: none yet. Half-done since then: everything in T01.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
 - Last test run: clean-machine test (fresh clone, no image, no volumes, set-up killed twice, third run finished) and `dev/test.sh`, 7 hook cases and 3 app tests passed, 2026-12-25.

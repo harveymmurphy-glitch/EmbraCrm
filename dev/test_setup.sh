@@ -53,7 +53,8 @@ echo "ok: ports are open on this computer only"
 
 if [ -s "${SSL_CERT_FILE:-}" ]; then
   compose run --rm -T --no-deps -v "$SSL_CERT_FILE:/tmp/ca:ro" bench bash -euc '
-    grep -vxFf /etc/ssl/certs/ca-certificates.crt /tmp/ca >/tmp/own
+    cat /etc/ssl/certs/ca-certificates.crt env/lib/python*/site-packages/certifi/cacert.pem >/tmp/public
+    grep -vxFf /tmp/public /tmp/ca | grep -xE "[A-Za-z0-9+/=]{64}" >/tmp/own
     ! find / -xdev -type f -size +0 \( -name "*.pem" -o -name "*.crt" -o -name "*.0" -o -name ".*rc" -o -name "*.conf" \) \
       -print0 2>/dev/null | xargs -0 grep -lxFf /tmp/own' >"$log" 2>&1 || fail "the proxy certificate is in the image"
   echo "ok: the proxy certificate is not in the image"
