@@ -3,11 +3,11 @@
 ## RESUME HERE
 
 - Task: T01 (learn the framework; repository, tests, environments). Status: doing. Done in it: spec (docs/tasks/T01.md), pinned engine image, set-up script, commit hook, first tests pass.
-- Exact next action: dev/test_setup.sh is running on this commit; when it passes, ask the T01 auditor for round 2. T02a is being drafted in /tmp/t02a_tree until T01 is tagged.
+- Exact next action: the T01 auditor checks round 2. If it approves, tag T01-approved, run the handover test, then copy T02a from /tmp/t02a_tree.
 - Last approved tag: none yet. Half-done since then: everything in T01.
-- Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
-- Last test run: clean-machine test (fresh clone, no image, no volumes, set-up killed twice, third run finished) and `dev/test.sh`, 7 hook cases and 3 app tests passed, 2026-12-25.
-- Last audit: spec of T02a, separate agent, approved in round 3 after 17 findings, 2026-12-25. Audit of T01 by a separate agent is running.
+- Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh`; when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
+- Last test run: `dev/test_setup.sh`, 7 checks passed, and `dev/test.sh`, 9 hook cases and 4 app tests passed, 2026-12-25.
+- Last audit: T01 by a separate agent, round 1: rejected with 5 findings, all fixed; round 2 is running. The spec of T02a was approved in round 3. 2026-12-25.
 
 ## WAITING ON ME
 
