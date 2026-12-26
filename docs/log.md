@@ -67,6 +67,8 @@ Only add to this file. Decisions carry their reason. Each session adds up to thr
 - 2026-12-26 The usage limit cut the work off a second time, at 08:14. Nothing was lost, both auditors went on at 16:00.
 - 2026-12-26 T03, a check of the seven fixes: all right, and three new findings, built in. The first was in the CRM all along: its form for a new deal opens with whatever stood in the last one, a chosen client unseen. Seen with the home care pack: the next caller's form still said "Agnes has dementia." The CRM's own dialog for converting leads empties itself, this one doesn't; its makers should hear about it, if the owner agrees to a public report. The other two: a bookkeeper with an old page open wiped a new tie, and a mark stayed behind on a tie that was taken back.
 - 2026-12-26 What the form does in the browser no test could see, so the repository has `dev/walk.py`, which needs Playwright and Chrome on the computer that runs it. The complete test run doesn't depend on it.
+- 2026-12-26 One auditor for two things. T03, the last three fixes: two right, the third not on a slow line, where the script that empties the forms gave up without a word, and it had left out addresses and calls. Both cured, and `dev/walk.py` now walks on a slow line too. His remark that a click beside a form loses what was typed became worse by our cure, so the form stays open now, as the CRM's makers do for notes.
+- 2026-12-26 T07, second audit: rejected for one finding. A saved board knows its stages by name only, so requests in a renamed stage vanished from the packs' board. That is so for every saved board of the CRM. A hook of ours now keeps every board in step with the stages, and the packs no longer list them twice.
 
 ## Sessions
 

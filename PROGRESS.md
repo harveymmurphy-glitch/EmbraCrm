@@ -4,12 +4,12 @@
 
 - Task: T03, the CRM in the product. The owner said yes to Frappe CRM on 2026-12-26 and asked that CRM and ERP be separate tools which work alone or together, without complicating things, and that the CRM fit home care with the greatest ease of use and data protection. That is T03, then T07, then T04a. Approved so far: T01, T02a and US1. T02b has an approved spec and nothing built.
 - T03 is built, and every finding of its audits is in. T07 is built on the branch `t07-packs`, which holds `main` as well, with the findings of its first audit. How the CRM works inside is in docs/engine.md.
-- Exact next action: on this branch: one fresh auditor checks two things on `t07-packs`: the last 3 fixes of T03 (docs/log.md, "a check of the seven fixes") and the packs as a whole. Then fix what blocks, `dev/test.sh`, `dev/test_setup.sh`, `dev/walk.py`, the tag T03-approved, bring T07 onto main, test again, the tag T07-approved. Then T04a: docs/tasks/T04a.md is a draft, its spec needs an audit.
+- Exact next action: on this branch: the complete runs: `dev/test.sh` here and on `t07-packs`, then `dev/walk.py`. Then one fresh auditor checks on `t07-packs` only what changed since the last audit (docs/log.md, "One auditor for two things" and "T07, second audit"). Then the tag T03-approved, T07 onto main, the tag T07-approved. Then T04a: docs/tasks/T04a.md is a draft, its spec needs an audit.
 - The owner's copy: he wants every file on his PC as well, in the git clone `C:\CRM-ERP`. Bring it up to date after every push, with the steps in docs/log.md under "The owner's copy". When the folder isn't connected to the session, ask him to press Pull there.
 - Last approved: T02a-approved and US1-approved, both on the commit "T02a and US1 approved" of 2026-12-26. Nothing is half-done since then; T02b has only its spec.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh` (about 15 minutes, most of it the company commands), then `python3 dev/walk.py` for what only a browser shows (4 minutes, needs Playwright and Chrome); when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
-- Last test run, 2026-12-26 18:20, on this commit: the tests of both tools (`equip_core.tests.test_tools`), exit 0, 9 steps and 8 brand tests; `dev/walk.py`, exit 0, 13 checks. The complete `dev/test.sh` passed last on an earlier state of T03 of that morning, `dev/test_setup.sh` on 9a0e9f9.
-- Last audit, 2026-12-26: T03, a check of the seven fixes by a separate agent: they are right, and three new findings, built in since and not audited yet. T07, first audit of the result by a separate agent: rejected, 3 findings, built in, not audited yet.
+- Last test run, 2026-12-26: `dev/walk.py` 18:55, exit 0, 21 checks, on this commit; `dev/test_setup.sh` 17:58, exit 0, on b03094f; the tests of both tools 17:25, exit 0, on b03094f.
+- Last audit, 2026-12-26, one separate agent for both: T03's last three fixes, two findings, and T07, one finding. All built in since and not audited yet.
 
 ## WAITING ON ME
 

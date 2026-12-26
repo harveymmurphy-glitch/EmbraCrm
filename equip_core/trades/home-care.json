@@ -44,6 +44,9 @@
 		"Lead Sources": "Referral sources",
 		"Deal Owner": "Coordinator",
 		"Lead Owner": "Coordinator",
+		"Sales User": "Coordinator",
+		"Sales Manager": "Manager",
+		"Salesperson": "Coordinator",
 		"Add website to auto enrich": "Only for firms with a website",
 		"Since you added a new assignee, the {0} has been set to {1}.": "{1} is the coordinator now.",
 		"Since you removed {0} from the assignee, the {0} has been changed to the next available assignee {1}.": "{1} is the coordinator now.",
@@ -56,6 +59,78 @@
 	},
 	"instead": ["CRM Deal Status", "CRM Global Settings", "CRM Lead Source", "CRM Lost Reason"],
 	"records": {
+		"CRM View Settings": [
+			{
+				"public": 1,
+				"user": "",
+				"filters": {},
+				"rows": [],
+				"label": "Board",
+				"dt": "CRM Deal",
+				"type": "kanban",
+				"route_name": "Deals",
+				"title_field": "organization",
+				"column_field": "status",
+				"kanban_fields": ["care_kind", "mobile_no", "source", "next_step"],
+				"order_by": "creation asc"
+			},
+			{
+				"public": 1,
+				"user": "",
+				"filters": {},
+				"rows": [],
+				"label": "All requests",
+				"dt": "CRM Deal",
+				"type": "list",
+				"route_name": "Deals",
+				"order_by": "modified desc",
+				"columns": [
+					{"label": "Client", "type": "Link", "key": "organization", "width": "13rem", "options": "CRM Organization"},
+					{"label": "Status", "type": "Link", "key": "status", "width": "11rem", "options": "CRM Deal Status"},
+					{"label": "Kind of care", "type": "Select", "key": "care_kind", "width": "11rem"},
+					{"label": "Start wanted", "type": "Date", "key": "start_wanted", "width": "8rem"},
+					{"label": "Phone", "type": "Data", "key": "mobile_no", "width": "10rem"},
+					{"label": "Referral source", "type": "Link", "key": "source", "width": "13rem", "options": "CRM Lead Source"},
+					{"label": "Assigned To", "type": "Text", "key": "_assign", "width": "8rem"},
+					{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"}
+				]
+			},
+			{
+				"public": 1,
+				"user": "",
+				"filters": {},
+				"rows": [],
+				"label": "By referral source",
+				"dt": "CRM Deal",
+				"type": "group_by",
+				"route_name": "Deals",
+				"group_by_field": "source",
+				"order_by": "modified desc",
+				"columns": [
+					{"label": "Client", "type": "Link", "key": "organization", "width": "13rem", "options": "CRM Organization"},
+					{"label": "Status", "type": "Link", "key": "status", "width": "11rem", "options": "CRM Deal Status"},
+					{"label": "Kind of care", "type": "Select", "key": "care_kind", "width": "11rem"},
+					{"label": "Start wanted", "type": "Date", "key": "start_wanted", "width": "8rem"},
+					{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"}
+				]
+			},
+			{
+				"public": 1,
+				"user": "",
+				"filters": {},
+				"rows": [],
+				"label": "All clients",
+				"dt": "CRM Organization",
+				"type": "list",
+				"route_name": "Organizations",
+				"order_by": "modified desc",
+				"columns": [
+					{"label": "Name", "type": "Data", "key": "organization_name", "width": "17rem"},
+					{"label": "Address", "type": "Link", "key": "address", "width": "17rem", "options": "Address"},
+					{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"}
+				]
+			}
+		],
 		"FCRM Settings": [{"name": "FCRM Settings", "enable_morning_digest": 0}],
 		"CRM Enrichment Settings": [{"name": "CRM Enrichment Settings", "enabled": 0}],
 		"CRM Deal Status": [
@@ -509,86 +584,6 @@
 							}
 						]
 					}
-				]
-			}
-		],
-		"CRM View Settings": [
-			{
-				"public": 1,
-				"user": "",
-				"filters": {},
-				"rows": [],
-				"label": "Board",
-				"dt": "CRM Deal",
-				"type": "kanban",
-				"route_name": "Deals",
-				"title_field": "organization",
-				"column_field": "status",
-				"kanban_fields": ["care_kind", "mobile_no", "source", "next_step"],
-				"kanban_columns": [
-					{"name": "New inquiry", "color": "blue"},
-					{"name": "Called back", "color": "gray"},
-					{"name": "Home visit booked", "color": "orange"},
-					{"name": "Care plan offered", "color": "amber"},
-					{"name": "Care started", "color": "green"},
-					{"name": "Not a fit", "color": "red"}
-				],
-				"order_by": "creation asc"
-			},
-			{
-				"public": 1,
-				"user": "",
-				"filters": {},
-				"rows": [],
-				"label": "All requests",
-				"dt": "CRM Deal",
-				"type": "list",
-				"route_name": "Deals",
-				"order_by": "modified desc",
-				"columns": [
-					{"label": "Client", "type": "Link", "key": "organization", "width": "13rem", "options": "CRM Organization"},
-					{"label": "Status", "type": "Link", "key": "status", "width": "11rem", "options": "CRM Deal Status"},
-					{"label": "Kind of care", "type": "Select", "key": "care_kind", "width": "11rem"},
-					{"label": "Start wanted", "type": "Date", "key": "start_wanted", "width": "8rem"},
-					{"label": "Phone", "type": "Data", "key": "mobile_no", "width": "10rem"},
-					{"label": "Referral source", "type": "Link", "key": "source", "width": "13rem", "options": "CRM Lead Source"},
-					{"label": "Assigned To", "type": "Text", "key": "_assign", "width": "8rem"},
-					{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"}
-				]
-			},
-			{
-				"public": 1,
-				"user": "",
-				"filters": {},
-				"rows": [],
-				"label": "By referral source",
-				"dt": "CRM Deal",
-				"type": "group_by",
-				"route_name": "Deals",
-				"group_by_field": "source",
-				"order_by": "modified desc",
-				"columns": [
-					{"label": "Client", "type": "Link", "key": "organization", "width": "13rem", "options": "CRM Organization"},
-					{"label": "Status", "type": "Link", "key": "status", "width": "11rem", "options": "CRM Deal Status"},
-					{"label": "Kind of care", "type": "Select", "key": "care_kind", "width": "11rem"},
-					{"label": "Start wanted", "type": "Date", "key": "start_wanted", "width": "8rem"},
-					{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"}
-				]
-			},
-			{
-				"public": 1,
-				"user": "",
-				"filters": {},
-				"rows": [],
-				"label": "All clients",
-				"dt": "CRM Organization",
-				"type": "list",
-				"route_name": "Organizations",
-				"order_by": "modified desc",
-				"columns": [
-					{"label": "Name", "type": "Data", "key": "organization_name", "width": "17rem"},
-					{"label": "Address", "type": "Link", "key": "address", "width": "17rem", "options": "Address"},
-					{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"}
 				]
 			}
 		],

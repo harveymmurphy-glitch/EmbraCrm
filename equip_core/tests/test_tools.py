@@ -92,6 +92,9 @@ def look():
 		and not frappe.db.get_single_value("FCRM Settings", "setup_completed"),
 		"servers that may sign people in": frappe.get_all("OAuth Client", pluck="redirect_uris"),
 		"emails held back": frappe.db.get_default("suspend_email_queue"),
+		"left out": frappe.get_all(
+			"Error Log", {"method": "Left out when the second tool came"}, pluck="reference_doctype"
+		),
 	}
 
 
@@ -628,6 +631,7 @@ class TestTools(UnitTestCase):
 
 		now = inside("look", CARE, __name__)
 		self.assertEqual(now["apps"], ["frappe", "crm", "erpnext", "equip_core"])
+		self.assertEqual(now["left out"], ["CRM Deal"])
 		self.assertEqual(now["noted"], ["crm", "equip_core", "erpnext", "frappe"])
 		self.assertEqual(now["books"], [NAME, "USD", "United States - Chart of Accounts"])
 		self.assertEqual(

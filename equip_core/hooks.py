@@ -30,6 +30,10 @@ doc_events = {
 		"after_rename": "equip_core.clients.on_rename",
 		"on_trash": "equip_core.clients.on_trash",
 	},
+	**dict.fromkeys(
+		("CRM Deal Status", "CRM Lead Status"),
+		dict.fromkeys(("on_update", "after_rename", "after_delete"), "equip_core.trade.on_stage"),
+	),
 	"Customer": {"after_rename": "equip_core.customers.on_rename"},
 	"Sales Order": {"before_insert": "equip_core.customers.on_order"},
 	"Web Form": {"validate": "equip_core.clients.on_web_form"},

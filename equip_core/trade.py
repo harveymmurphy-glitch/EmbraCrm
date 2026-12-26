@@ -46,6 +46,17 @@ def write(records):
 			doc.update(row).save()
 
 
+def on_stage(stage, method, old=None, new=None, merge=False):
+	"""A saved board knows its stages by their names. Without this, deals in a renamed or a new one vanish from it."""
+	stages = frappe.get_all(stage.doctype, ["name", "color"], order_by="position, creation")
+	boards = {"dt": stage.doctype.removesuffix(" Status"), "type": "kanban", "column_field": "status"}
+	for board in frappe.get_all("CRM View Settings", boards, ["name", "kanban_columns"]):
+		columns = json.loads(board.kanban_columns or "[]")
+		known = {new if column["name"] == old else column["name"]: column for column in columns}
+		columns = [known.get(stage.name, {}) | stage for stage in stages]
+		frappe.db.set_value("CRM View Settings", board.name, "kanban_columns", json.dumps(columns))
+
+
 def fill(trade, password):
 	"""Two people of the staff and some calls that they have taken, all invented, to show the CRM to others."""
 	examples = read(trade)["examples"]

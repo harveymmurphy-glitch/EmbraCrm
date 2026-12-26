@@ -31,9 +31,8 @@ class CRMDeal {
 	async files() {
 		this.waiting = true
 		try {
-			const { fields } = await this.getMeta('CRM Deal')
-			const doc = Object.fromEntries(fields.map(({ fieldname }) => [fieldname, this.doc[fieldname]]))
-			return await this.call('equip_core.clients.question', { doc })
+			// __v_raw is the plain object with everything that the form holds.
+			return await this.call('equip_core.clients.question', { doc: this.doc.__v_raw })
 		} catch (error) {
 			this.throwError(error.messages?.join('\n') || error.message)
 		} finally {

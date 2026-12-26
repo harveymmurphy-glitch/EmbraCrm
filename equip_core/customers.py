@@ -57,9 +57,11 @@ def attempt(work, doctype, name):
 	try:
 		frappe.db.savepoint("one_record")
 		work(frappe.get_doc(doctype, name))
-	except Exception as error:
+	except Exception:
 		frappe.db.rollback(save_point="one_record")
-		click.echo(f"{doctype} {name} was left out: {error}", err=True)
+		# Its name is the company's business and doesn't belong on the operator's screen.
+		frappe.log_error("Left out when the second tool came", None, doctype, name)
+		click.echo(f"A {doctype} was left out. The company's Error Log names it.", err=True)
 
 
 def of_customer(customer):

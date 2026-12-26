@@ -11,6 +11,79 @@
 	},
 	"instead": ["CRM Deal Status", "CRM Global Settings", "CRM Lead Source", "CRM Lost Reason"],
 	"records": {
+		"CRM View Settings": [
+			{
+				"public": 1,
+				"user": "",
+				"filters": {},
+				"rows": [],
+				"label": "Board",
+				"dt": "CRM Deal",
+				"type": "kanban",
+				"route_name": "Deals",
+				"title_field": "organization",
+				"column_field": "status",
+				"kanban_fields": ["storage", "mobile_no", "next_step"],
+				"order_by": "creation asc"
+			},
+			{
+				"public": 1,
+				"user": "",
+				"filters": {},
+				"rows": [],
+				"label": "All deals",
+				"dt": "CRM Deal",
+				"type": "list",
+				"route_name": "Deals",
+				"order_by": "modified desc",
+				"columns": [
+					{"label": "Company", "type": "Link", "key": "organization", "width": "14rem", "options": "CRM Organization"},
+					{"label": "Status", "type": "Link", "key": "status", "width": "11rem", "options": "CRM Deal Status"},
+					{"label": "Pallet positions", "type": "Int", "key": "pallet_positions", "width": "9rem"},
+					{"label": "Storage", "type": "Select", "key": "storage", "width": "8rem"},
+					{"label": "Start wanted", "type": "Date", "key": "start_wanted", "width": "8rem"},
+					{"label": "Worth a year", "type": "Currency", "key": "deal_value", "width": "9rem"},
+					{"label": "Phone", "type": "Data", "key": "mobile_no", "width": "10rem"},
+					{"label": "Assigned To", "type": "Text", "key": "_assign", "width": "8rem"},
+					{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"}
+				]
+			},
+			{
+				"public": 1,
+				"user": "",
+				"filters": {},
+				"rows": [],
+				"label": "By source",
+				"dt": "CRM Deal",
+				"type": "group_by",
+				"route_name": "Deals",
+				"group_by_field": "source",
+				"order_by": "modified desc",
+				"columns": [
+					{"label": "Company", "type": "Link", "key": "organization", "width": "14rem", "options": "CRM Organization"},
+					{"label": "Status", "type": "Link", "key": "status", "width": "11rem", "options": "CRM Deal Status"},
+					{"label": "Storage", "type": "Select", "key": "storage", "width": "8rem"},
+					{"label": "Start wanted", "type": "Date", "key": "start_wanted", "width": "8rem"},
+					{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"}
+				]
+			},
+			{
+				"public": 1,
+				"user": "",
+				"filters": {},
+				"rows": [],
+				"label": "All companies",
+				"dt": "CRM Organization",
+				"type": "list",
+				"route_name": "Organizations",
+				"order_by": "modified desc",
+				"columns": [
+					{"label": "Name", "type": "Data", "key": "organization_name", "width": "17rem"},
+					{"label": "Address", "type": "Link", "key": "address", "width": "17rem", "options": "Address"},
+					{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"}
+				]
+			}
+		],
 		"CRM Deal Status": [
 			{"position": 1, "deal_status": "New inquiry", "type": "Open", "color": "blue", "probability": 10},
 			{"position": 2, "deal_status": "Needs known", "type": "Ongoing", "color": "gray", "probability": 25},
@@ -390,88 +463,6 @@
 							}
 						]
 					}
-				]
-			}
-		],
-		"CRM View Settings": [
-			{
-				"public": 1,
-				"user": "",
-				"filters": {},
-				"rows": [],
-				"label": "Board",
-				"dt": "CRM Deal",
-				"type": "kanban",
-				"route_name": "Deals",
-				"title_field": "organization",
-				"column_field": "status",
-				"kanban_fields": ["storage", "mobile_no", "next_step"],
-				"kanban_columns": [
-					{"name": "New inquiry", "color": "blue"},
-					{"name": "Needs known", "color": "gray"},
-					{"name": "Warehouse tour", "color": "orange"},
-					{"name": "Rate quote sent", "color": "amber"},
-					{"name": "Contract review", "color": "yellow"},
-					{"name": "Won", "color": "green"},
-					{"name": "Lost", "color": "red"}
-				],
-				"order_by": "creation asc"
-			},
-			{
-				"public": 1,
-				"user": "",
-				"filters": {},
-				"rows": [],
-				"label": "All deals",
-				"dt": "CRM Deal",
-				"type": "list",
-				"route_name": "Deals",
-				"order_by": "modified desc",
-				"columns": [
-					{"label": "Company", "type": "Link", "key": "organization", "width": "14rem", "options": "CRM Organization"},
-					{"label": "Status", "type": "Link", "key": "status", "width": "11rem", "options": "CRM Deal Status"},
-					{"label": "Pallet positions", "type": "Int", "key": "pallet_positions", "width": "9rem"},
-					{"label": "Storage", "type": "Select", "key": "storage", "width": "8rem"},
-					{"label": "Start wanted", "type": "Date", "key": "start_wanted", "width": "8rem"},
-					{"label": "Worth a year", "type": "Currency", "key": "deal_value", "width": "9rem"},
-					{"label": "Phone", "type": "Data", "key": "mobile_no", "width": "10rem"},
-					{"label": "Assigned To", "type": "Text", "key": "_assign", "width": "8rem"},
-					{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"}
-				]
-			},
-			{
-				"public": 1,
-				"user": "",
-				"filters": {},
-				"rows": [],
-				"label": "By source",
-				"dt": "CRM Deal",
-				"type": "group_by",
-				"route_name": "Deals",
-				"group_by_field": "source",
-				"order_by": "modified desc",
-				"columns": [
-					{"label": "Company", "type": "Link", "key": "organization", "width": "14rem", "options": "CRM Organization"},
-					{"label": "Status", "type": "Link", "key": "status", "width": "11rem", "options": "CRM Deal Status"},
-					{"label": "Storage", "type": "Select", "key": "storage", "width": "8rem"},
-					{"label": "Start wanted", "type": "Date", "key": "start_wanted", "width": "8rem"},
-					{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"}
-				]
-			},
-			{
-				"public": 1,
-				"user": "",
-				"filters": {},
-				"rows": [],
-				"label": "All companies",
-				"dt": "CRM Organization",
-				"type": "list",
-				"route_name": "Organizations",
-				"order_by": "modified desc",
-				"columns": [
-					{"label": "Name", "type": "Data", "key": "organization_name", "width": "17rem"},
-					{"label": "Address", "type": "Link", "key": "address", "width": "17rem", "options": "Address"},
-					{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"}
 				]
 			}
 		],

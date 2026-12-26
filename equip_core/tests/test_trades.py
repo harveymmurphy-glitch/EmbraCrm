@@ -16,7 +16,7 @@ from equip_core.tests import test_tools
 from equip_core.tests.test_company import WEB, finish, inside
 from equip_core.tests.test_tools import CREATE_DEAL, WHERE, call, web
 
-AGENCY, WAREHOUSE = "agency.test.localhost", "warehouse.test.localhost"
+AGENCY, WAREHOUSE, HARBOR = (f"{name}.test.localhost" for name in ("agency", "warehouse", "harbor"))
 INQUIRY = {"deal_owner": "ann@example.com", "status": "New inquiry"}
 STAGES = ["New inquiry", "Called back", "Home visit booked", "Care plan offered", "Care started", "Not a fit"]
 SALES_WORDS = re.compile(r"\b(deals?|leads?|organi[sz]ations?)\b", re.I)
@@ -290,6 +290,25 @@ class TestAgency(UnitTestCase):
 			self.assertIn(f"{json.dumps(text)}: {json.dumps(ours)}", page)
 		self.assertEqual(self.look()["menu of the ERP"], "Client")
 
+	def test_9b_the_board_follows_the_stages(self):
+		cleo, stage = web(AGENCY, "cleo"), {"doctype": "CRM Deal Status"}
+
+		def board():
+			views = call(self.ann, "crm.api.views.get_views", doctype=DEAL)
+			[board] = [view for view in views if view["label"] == "Board"]
+			return [column["name"] for column in json.loads(board["kanban_columns"])]
+
+		self.assertEqual(board(), STAGES)
+		rename = {**stage, "old_name": "Called back", "new_name": "Phoned"}
+		call(cleo, "frappe.client.rename_doc", **rename)
+		hold = stage | {"deal_status": "On hold", "type": "On Hold", "position": 3, "color": "gray"}
+		call(cleo, "frappe.client.insert", doc=hold)
+		first, _called, visit, *rest = STAGES
+		self.assertEqual(board(), [first, "Phoned", visit, "On hold", *rest])
+		call(cleo, "frappe.client.delete", **stage, name="On hold")
+		call(cleo, "frappe.client.rename_doc", **stage, old_name="Phoned", new_name="Called back")
+		self.assertEqual(board(), STAGES)
+
 	def test_a_the_erp_comes(self):
 		before = self.look()
 		process = finish(self.runs("add_at_once", AGENCY, "erp"))
@@ -319,3 +338,10 @@ class TestAgency(UnitTestCase):
 		theirs = {"usr": "ann@example.com", "pwd": password}
 		answer = requests.post(f"{WEB}/api/method/login", theirs, headers={"Host": WAREHOUSE})
 		self.assertEqual(answer.status_code, 200)
+
+	def test_c_a_trade_for_a_company_with_the_erp(self):
+		name = ("--name", "Harbor Storage LLC", *WHERE)
+		self.works("create-company", HARBOR, *name, "--tool", "erp")
+		self.works("add-tool", HARBOR, "crm", "--trade", "warehouse")
+		now = inside("look", HARBOR, __name__)
+		self.assertEqual([now["stages"][0], now["menu of the ERP"]], ["New inquiry", "Organization"])
