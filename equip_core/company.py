@@ -196,9 +196,11 @@ def locked(site, kind="", wait=0):
 	except Timeout:
 		raise ClickException(f"Another command is working on {site}.") from None
 	with held:
-		# A kill in add_tool() or in the last moment of publish() left the company closed. If this command holds
-		# the lock already, it is closed on purpose.
+		# A kill in add_tool() or in the last moment of publish() left the company closed, or its place empty. If this
+		# command holds the lock already, it is closed on purpose.
 		if lock.lock_counter == 1:
+			if os.path.exists(f"{site}_new/open.json") and not os.path.exists(site):
+				os.rename(f"{site}_new", site)
 			reopen(site)
 		yield
 
@@ -250,7 +252,8 @@ def build(site, kept, **options):
 	folder, database = f"{site}_new", f"_{secrets.token_hex(8)}"
 	os.makedirs(folder, exist_ok=True)
 	own = {"db_name": database, "db_user": database, "db_password": secrets.token_urlsafe(24)}
-	write_settings(f"{folder}/site_config.json", kept | own | closed(database) | {"db_type": "mariadb"})
+	closed = dict(zip(CLOSED, (1, 0, database), strict=True))
+	write_settings(f"{folder}/site_config.json", kept | own | closed | {"db_type": "mariadb"})
 	enter(folder)
 	_new_site(
 		database,
@@ -323,8 +326,7 @@ def set_region():
 	}
 	frappe.get_doc("System Settings").update(settings).save()
 	# The engine lets any stranger register a program, which then needs one click of a signed-in person.
-	programs = {"enable_dynamic_client_registration": 0, "show_auth_server_metadata": 0}
-	frappe.get_doc("OAuth Settings").update(programs | {"show_protected_resource_metadata": 0}).save()
+	frappe.get_doc("OAuth Settings").update({"enable_dynamic_client_registration": 0}).save()
 	frappe.get_doc("Print Settings").update({"pdf_page_size": "Letter"}).save()
 	# Until now the engine counted in Indian time. So these jobs seem to come from the future, and none of them,
 	# not even the one that sends email, would run for half a day.
@@ -511,7 +513,8 @@ def publish(site):
 	renames are left, which need no room on the disk and are never half done."""
 	folder = f"{site}_new"
 	with locked(site, ".backup", wait=600):
-		write_settings(f"{folder}/open.json", opened(folder))
+		opened = {k: v for k, v in settings_of(folder).items() if k not in CLOSED}
+		write_settings(f"{folder}/open.json", opened)
 		if os.path.exists(site):
 			retire(site)
 		os.rename(folder, site)
@@ -599,14 +602,6 @@ def connect(folder):
 
 def settings_of(folder):
 	return json.loads(Path(folder, "site_config.json").read_text())
-
-
-def closed(database):
-	return dict(zip(CLOSED, (1, 0, database), strict=True))
-
-
-def opened(folder):
-	return {k: v for k, v in settings_of(folder).items() if k not in CLOSED}
 
 
 def write_settings(path, settings):

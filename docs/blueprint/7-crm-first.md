@@ -32,7 +32,7 @@ Section 13 of that licence: whoever *modifies* the program and lets people use i
 
 1. We never change its files and never copy from them. A wish goes to its makers.
 2. What makes it ours is data: name, logo, words, stages, fields, boards.
-3. Our own code stays in equip_core, which also runs without the CRM. The two meet only where the engine lets apps meet: our code acts when a record is saved (deal, organization, contact, customer, sales order), adds two fields to the organization, and answers one question of the CRM itself, which customer a quote belongs to. It copies nothing from the CRM and imports nothing of it.
+3. Our own code stays in equip_core, which also runs without the CRM. The two meet only where the engine lets apps meet: our code acts when a record is saved, renamed or deleted, adds two fields to the organization and a script to the form for a new deal, extends the leads at two points, and answers two requests in the CRM's place: saving a new deal, and which customer a quote belongs to. It copies nothing from the CRM and imports nothing of it.
 4. The help page names the program and links to its source.
 5. A US lawyer confirms this before the first paying customer. The worst case: customers may ask for the source of equip_core. Nobody's data and not our name.
 

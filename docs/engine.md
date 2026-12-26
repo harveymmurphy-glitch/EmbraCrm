@@ -96,6 +96,9 @@ Frappe 16.68.0, ERPNext 16.64.1. Read on 2026-12-25. Check a line again after an
 
 - Start page, boards, lists and notices call a deal by its `organization`; `lead_name` stands in only in notices, notes and calls. Search looks at organization, email and mobile.
 - `crm.fcrm.doctype.crm_deal.crm_deal.create_deal` puts a typed organization name on the organization that has it already, and takes an existing contact whose phone or email is exactly the same.
+- So does its conversion of a lead, which also overwrites the lead with the found contact's name and numbers. `extend_doctype_class` in `hooks.py` puts methods of ours before those of the CRM's class.
+- The form for a new deal shows the server's errors at its very end, out of sight on a laptop. A `CRM Form Script` with `onBeforeCreate()` can ask before (`this.createDialog`, `this.call`, `this.throwError`). Its `this.doc` can't be sent as it is; copy the fields one by one.
+- `before_insert` runs after the links were checked and their fields copied. Whoever changes a link there calls `_validate_links()` again, or the deal keeps the name and the number of the wrong contact.
 - Deal numbers are given again after a deletion. Its link to ERPNext finds a customer by that number or by the organization's name (`erpnext_crm_settings.py` in the CRM, `erpnext/crm/frappe_crm_api.py`), so both can lead to a stranger's account.
 - `CRM Product` with `sync_products` on changes, renames and shares the ERP's items.
 - Shared lists that aren't `public` save themselves on any change by anybody. A phone opens the first list that is marked as default, in the order leads, deals, contacts, organizations.
