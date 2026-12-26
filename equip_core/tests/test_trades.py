@@ -117,7 +117,7 @@ class TestAgency(UnitTestCase):
 	people_of = test_tools.TestTools.people_of
 
 	def take_call(self, **words):
-		"""Returns whom the new request is about and who called."""
+		"""Returns whom the new request is about, who called and the number."""
 		return self.people_of(self.ann, call(self.ann, CREATE_DEAL, doc=INQUIRY | words))
 
 	def convert(self, chosen=None, **words):
@@ -177,7 +177,7 @@ class TestAgency(UnitTestCase):
 	def test_3_a_call(self):
 		megan = {"first_name": "Megan", "mobile_no": "+1 312 555 0101"}
 		self.asked("Client's name is required", self.take_call, **megan)
-		self.assertEqual(self.take_call(**megan, caller_is="The client"), ["Megan"] * 2)
+		self.assertEqual(self.take_call(**megan, caller_is="The client")[:2], ["Megan"] * 2)
 		[card] = [
 			card
 			for column in call(self.ann, "crm.api.doc.get_data", **self.board())["data"]
@@ -204,16 +204,15 @@ class TestAgency(UnitTestCase):
 		}
 
 	def test_4_who_is_who(self):
-		mary, taken = "Mary Shaw", "is taken already"
+		mary, taken = "Mary Shaw", "is in your files already"
 		tom = {"first_name": "Tom", "mobile_no": "+1 312 555 0102"}
-		self.assertEqual(self.take_call(**tom, organization_name=mary), [mary, "Tom"])
+		self.assertEqual(self.take_call(**tom, organization_name=mary)[:2], [mary, "Tom"])
 		# He calls again after a year. Another family has a mother of the same name.
 		self.asked(taken, self.take_call, **tom, organization_name=mary)
-		self.assertEqual(self.take_call(**tom, organization=mary), [mary, "Tom"])
-		dana = {"first_name": "Dana", "mobile_no": "+1 312 555 0103"}
+		self.assertEqual(self.take_call(**tom, organization=mary)[:2], [mary, "Tom"])
+		dana, two = {"first_name": "Dana", "mobile_no": "+1 312 555 0103"}, "Mary Shaw (2)"
 		self.asked(taken, self.take_call, **dana, organization_name=mary)
-		other = "Mary Shaw, Oak Street"
-		self.assertEqual(self.take_call(**dana, organization_name=other), [other, "Dana"])
+		self.assertEqual(self.take_call(**dana, organization_name=mary, somebody_else=1)[:2], [two, "Dana"])
 		# One daughter, two parents. A case manager, two patients, one of them without a name so far.
 		karen = {"first_name": "Karen", "last_name": "Doyle", "mobile_no": "+1 312 555 0104"}
 		lisa = {"first_name": "Lisa", "mobile_no": "+1 312 555 0105", "caller_is": "Case manager"}
@@ -221,17 +220,12 @@ class TestAgency(UnitTestCase):
 			self.assertEqual(self.take_call(**caller, organization_name=client)[0], client)
 		self.asked("Client's name is required", self.take_call, **lisa)
 		# The name was wrong.
-		call(
-			self.ann,
-			"frappe.client.rename_doc",
-			doctype="CRM Organization",
-			old_name="Ruth Doyle",
-			new_name="Ruth Boyle",
-		)
+		wrong = {"doctype": "CRM Organization", "old_name": "Ruth Doyle", "new_name": "Ruth Boyle"}
+		call(self.ann, "frappe.client.rename_doc", **wrong)
 		now = self.look()
 		clients = [client for client, _phone in now["requests"][1:]]
-		self.assertEqual(clients, [mary, mary, other, "Ruth Boyle", "Paul Doyle", "Bill Hart"])
-		belongs = [["Tom", mary], ["Dana", other], ["Karen Doyle", "Ruth Boyle"], ["Lisa", "Bill Hart"]]
+		self.assertEqual(clients, [mary, mary, two, "Ruth Boyle", "Paul Doyle", "Bill Hart"])
+		belongs = [["Tom", mary], ["Dana", two], ["Karen Doyle", "Ruth Boyle"], ["Lisa", "Bill Hart"]]
 		self.assertEqual(now["callers"][1:], belongs)
 		self.assertEqual(now["firms"], [])
 
@@ -239,12 +233,12 @@ class TestAgency(UnitTestCase):
 		daughter = {"caller_is": "Daughter or son", "mobile_no": "+1 312 555 0106"}
 		self.asked("Client's name is required", self.convert, first_name="Zoe", **daughter)
 		iris = {"first_name": "Zoe", "organization": "Iris Long", **daughter}
-		self.assertEqual(self.convert(**iris), ["Iris Long", "Zoe"])
-		self.asked("is taken already", self.convert, **iris)
+		self.assertEqual(self.convert(**iris)[:2], ["Iris Long", "Zoe"])
+		self.asked("is in your files already", self.convert, **iris)
 		chosen = {"existing_organization": "Iris Long"}
-		self.assertEqual(self.convert(chosen, **iris), ["Iris Long", "Zoe"])
+		self.assertEqual(self.convert(chosen, **iris)[:2], ["Iris Long", "Zoe"])
 		noah = {"first_name": "Noah", "mobile_no": "+1 312 555 0107", "caller_is": "The client"}
-		self.assertEqual(self.convert(**noah), ["Noah"] * 2)
+		self.assertEqual(self.convert(**noah)[:2], ["Noah"] * 2)
 
 	def test_6_who_sends_us_clients(self):
 		"""Whoever takes the call adds the new partner, and the manager sees it."""
@@ -292,11 +286,11 @@ class TestAgency(UnitTestCase):
 			self.assertEqual(now[kept], before[kept])
 		ann = web(AGENCY, "ann")
 		won = {"doctype": DEAL, "fieldname": "status", "value": "Care started"}
-		for client in ("Mary Shaw", "Mary Shaw, Oak Street"):
+		for client in ("Mary Shaw", "Mary Shaw (2)"):
 			requests_ = call(ann, "frappe.client.get_list", doctype=DEAL, filters={"organization": client})
 			for request in requests_:
 				call(ann, "frappe.client.set_value", name=request["name"], **won)
-		found = [["Mary Shaw", "Individual", 2], ["Mary Shaw, Oak Street", "Individual", 1]]
+		found = [["Mary Shaw", "Individual", 2], ["Mary Shaw", "Individual", 1]]
 		self.assertEqual(self.look()["customers"], found)
 
 	def test_b_a_warehouse(self):

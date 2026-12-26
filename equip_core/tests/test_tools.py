@@ -19,7 +19,7 @@ from frappe.email.email_body import get_formatted_html
 from frappe.tests import IntegrationTestCase, UnitTestCase
 from frappe.utils.password import get_decrypted_password
 
-from equip_core import brand, company
+from equip_core import brand, clients, company
 from equip_core.tests import test_company
 from equip_core.tests.test_company import PASSWORD, WEB, finish, inside, start
 
@@ -87,6 +87,8 @@ def look():
 		"examples": frappe.db.get_default("crm_demo_data_created"),
 		"open to AI programs": frappe.db.get_single_value("System Settings", "enable_mcp"),
 		"the engine's tour": frappe.db.get_single_value("System Settings", "enable_onboarding"),
+		"the CRM's first questions": "crm" in tools
+		and not frappe.db.get_single_value("FCRM Settings", "setup_completed"),
 		"servers that may sign people in": frappe.get_all("OAuth Client", pluck="redirect_uris"),
 		"emails held back": frappe.db.get_default("suspend_email_queue"),
 	}
@@ -204,6 +206,11 @@ def order_before_the_deal_is_won():
 
 def rename_customer():
 	frappe.rename_doc("Customer", "Oak Street Clinic", "Oak Street Clinic LLC")
+
+
+def enter_customers():
+	for name, kind in (("Delta Freight", "Company"), ("Ida Bloom", "Individual")):
+		frappe.get_doc({"doctype": "Customer", "customer_name": name, "customer_type": kind}).insert()
 
 
 def rename_client():
@@ -333,6 +340,7 @@ class TestTools(UnitTestCase):
 				"examples": None,
 				"open to AI programs": 0,
 				"the engine's tour": 0,
+				"the CRM's first questions": False,
 				"servers that may sign people in": ["https://nobody.invalid/site/callback"],
 				"emails held back": None,
 			},
@@ -370,7 +378,7 @@ class TestTools(UnitTestCase):
 		self.works("prove-restore", CARE)
 
 	def make_deal(self, browser, phone, **who):
-		"""Returns whom the new deal is about and who called."""
+		"""Returns whom the new deal is about, who called and the number."""
 		deal = OPEN | who | {"mobile_no": f"+1 312 555 {phone}", "email": f"{phone}@example.com"}
 		return self.people_of(browser, call(browser, CREATE_DEAL, doc=deal))
 
@@ -380,7 +388,7 @@ class TestTools(UnitTestCase):
 		contact = call(browser, "frappe.client.get", doctype="Contact", name=caller["contact"])
 		for theirs, ours in (("full_name", "full_name"), ("mobile_no", "mobile_no"), ("email_id", "email")):
 			self.assertEqual(caller[ours], contact[theirs])
-		return [deal["organization"], caller["full_name"]]
+		return [deal["organization"], caller["full_name"], deal["mobile_no"]]
 
 	def asked(self, question, make, *arguments, **more):
 		"""The CRM's form shows this answer, and nothing is saved."""
@@ -408,40 +416,70 @@ class TestTools(UnitTestCase):
 
 	def test_1b_people_are_not_mixed_up(self):
 		ann = web(CARE, "ann")
-		john, taken = {"first_name": "John", "last_name": "Smith"}, "is taken already"
-		self.asked(taken, self.make_deal, ann, "0101", **john)  # he calls again
-		self.assertEqual(self.make_deal(ann, "0101", **john, organization="John Smith"), ["John Smith"] * 2)
-		self.asked(taken, self.make_deal, ann, "0102", **john)  # somebody else
-		other = {"organization_name": "John Smith, Dallas"}
-		self.assertEqual(self.make_deal(ann, "0102", **john, **other), ["John Smith, Dallas", "John Smith"])
+		taken, else_ = "is in your files already", {"somebody_else": 1}
+		john, two = {"first_name": "John ", "last_name": "Smith"}, "John Smith (2)"
+		self.assertEqual(self.question(ann, **john), ["John Smith"])
+		self.asked(taken, self.make_deal, ann, "0101", **john)
+		again = self.make_deal(ann, "0101", **john, organization="John Smith")
+		self.assertEqual(again, ["John Smith", "John Smith", "+1 312 555 0101"])
+		self.assertEqual(self.make_deal(ann, "0102", **john, **else_), [two, "John Smith", "+1 312 555 0102"])
+		self.assertEqual(self.question(ann, **john), ["John Smith", two])
 
 		# A family shares a phone. Somebody else calls for one of them.
-		mary, jim = "Mary Carver", "Jim Carver"
-		self.assertEqual(self.make_deal(ann, "0120", first_name="Mary", last_name="Carver"), [mary] * 2)
-		self.assertEqual(self.make_deal(ann, "0120", first_name="Jim", last_name="Carver"), [jim] * 2)
-		self.assertEqual(self.make_deal(ann, "0120", first_name="mary", organization=jim), [jim, mary])
-		self.asked(f"{jim} {taken}", self.make_deal, ann, "0120", first_name="jim")
+		mary, jim, phone = "Mary Carver", "Jim Carver", "+1 312 555 0120"
+		self.assertEqual(
+			self.make_deal(ann, "0120", first_name="Mary", last_name="Carver"), [mary, mary, phone]
+		)
+		self.assertEqual(self.make_deal(ann, "0120", first_name="Jim", last_name="Carver"), [jim, jim, phone])
+		self.assertEqual(self.make_deal(ann, "0120", first_name="mary", organization=jim)[:2], [jim, mary])
+		# Father and son have the same name as well.
+		son = self.make_deal(ann, "0120", first_name="Jim", last_name="Carver", **else_)
+		self.assertEqual(son, ["Jim Carver (2)", jim, phone])
+		contacts = call(ann, "frappe.client.get_list", doctype="Contact", filters={"full_name": jim})
+		self.assertEqual(len(contacts), 2)
+		self.assertEqual(self.question(ann, first_name="Eve", organization_name="mary  carver"), [mary])
 		self.asked(taken, self.make_deal, ann, "0121", first_name="Eve", organization_name=mary)
 		eve = {"first_name": "Eve", "organization": mary}
-		self.assertEqual(self.make_deal(ann, "0121", **eve), [mary, "Eve"])
-		self.assertEqual(self.make_deal(ann, "0121", **eve, organization_name=mary), [mary, "Eve"])
+		self.assertEqual(self.make_deal(ann, "0121", **eve)[:2], [mary, "Eve"])
+		self.assertEqual(self.make_deal(ann, "0121", **eve, organization_name=mary)[:2], [mary, "Eve"])
 		self.asked("Empty one of the two", self.make_deal, ann, "0121", **eve, organization_name="Ruth Doyle")
-		number = "+1 312 555 0122"
-		self.assertEqual(self.make_deal(ann, "0122", organization_name="Ruth Doyle"), ["Ruth Doyle", number])
-		self.assertEqual(self.make_deal(ann, "0123"), ["+1 312 555 0123"] * 2)
+		# Now she calls and says nothing about Mary, or a contact got another name.
+		self.assertEqual(self.question(ann, first_name="Eve", mobile_no="+1 312 555 0121"), [mary])
+		both = [{"first_name": "Ida"}, {"first_name": "Gus", "organization_name": "Ida"}]
+		both = [OPEN | {"doctype": "CRM Deal"} | deal for deal in both]
+		self.asked(taken, call, ann, "frappe.client.insert_many", docs=both)
 
-		# The same for somebody who wrote to us.
-		phone = {"mobile_no": "+1 312 555 0120"}
-		self.assertEqual(self.convert(ann, first_name="Zoe", **phone), ["Zoe"] * 2)
-		self.asked(f"{jim} {taken}", self.convert, ann, first_name="Jim", **phone)
-		self.asked(taken, self.convert, ann, first_name="Dan", organization=mary)
+		# A number says nothing about who it is. A colleague of the nurse calls from the clinic's phone.
+		number = "+1 312 555 0122"
 		self.assertEqual(
-			self.convert(ann, {"existing_organization": mary}, first_name="Dan", organization=mary),
-			[mary, "Dan"],
+			self.make_deal(ann, "0122", organization_name="Ruth Doyle"), ["Ruth Doyle", number, number]
 		)
-		self.assertEqual(
-			self.convert(ann, {"existing_contact": "Eve"}, first_name="Evelyn"), ["Evelyn", "Eve"]
-		)
+		number = "+1 312 555 0104"
+		self.assertEqual(self.make_deal(ann, "0104"), [number] * 3)
+		nurse = self.make_deal(ann, "0104", first_name="Nurse 0104")
+		self.assertEqual(nurse[:2], ["Oak Street Clinic", "Nurse 0104"])
+
+		# The same for whoever wrote to us, and nothing that he wrote is lost.
+		zoe = {"first_name": "Zoe", "mobile_no": "+1 312 555 0130", "email": "0120@example.com"}
+		self.assertEqual(self.convert(ann, **zoe), ["Zoe", "Zoe", "+1 312 555 0130"])
+		self.asked(taken, self.convert, ann, first_name="Jim", last_name="Carver", mobile_no=phone)
+		self.asked(taken, self.convert, ann, first_name="Dan", organization=" Mary  Carver")
+		chosen = {"existing_organization": mary}
+		self.assertEqual(self.convert(ann, chosen, first_name="Dan", organization=mary)[:2], [mary, "Dan"])
+		dan = {"existing_contact": "Dan", "existing_organization": jim}
+		self.assertEqual(self.convert(ann, dan, first_name="Daniel")[:2], [jim, "Dan"])
+
+		# However a deal is made, its caller stays. A client who is gone leaves no contacts to the next one.
+		noah = {"doctype": "CRM Deal", "first_name": "Noah", "mobile_no": "+1 312 555 0131"}
+		noah = call(ann, "frappe.client.insert", doc=OPEN | noah)
+		self.assertEqual(self.people_of(ann, noah["name"]), ["Noah", "Noah", "+1 312 555 0131"])
+		call(ann, "frappe.client.delete", doctype="CRM Deal", name=noah["name"])
+		call(ann, "frappe.client.delete", doctype="CRM Organization", name="Noah")
+		contact = call(ann, "frappe.client.get", doctype="Contact", name="Noah")
+		self.assertFalse(contact["company_name"])
+
+	def question(self, browser, **who):
+		return call(browser, "equip_core.clients.question", doc=OPEN | who)
 
 	def convert(self, browser, chosen=None, **who):
 		lead = {"doctype": "CRM Lead", "lead_owner": "ann@example.com"} | who
@@ -527,7 +565,9 @@ class TestTools(UnitTestCase):
 		self.assertEqual(
 			[now["invented taxes"], now["immutable ledger"], now["jobs from the future"]], [0, 1, 0]
 		)
-		self.assertEqual([now["open to AI programs"], now["the engine's tour"]], [0, 0])
+		self.assertFalse(
+			now["open to AI programs"] or now["the engine's tour"] or now["the CRM's first questions"]
+		)
 		self.assertIsNone(now["emails held back"])
 		self.assertEqual(now["servers that may sign people in"], ["https://nobody.invalid/site/callback"])
 		self.assertEqual(inside("records", CARE, __name__), kept)
@@ -600,6 +640,17 @@ class TestTools(UnitTestCase):
 		inside("delete_customer", CARE, __name__)
 		self.assertFalse(self.customers("Blue Ox Tools"))
 
+		# The bookkeeper has entered a firm and a person meanwhile. Only the firm is found by its name.
+		inside("enter_customers", CARE, __name__)
+		self.make_deal(ann, "0116", first_name="Max", organization_name="Delta Freight")
+		self.make_deal(ann, "0117", first_name="Ida", last_name="Bloom")
+		for phone in ("0116", "0117"):
+			self.win(ann, phone)
+		self.assertEqual(
+			[[name, deals] for name, _kind, _phones, deals in self.customers("Delta Freight", "Ida Bloom")],
+			[["Delta Freight", 1], ["Ida Bloom", 0], ["Ida Bloom", 1]],
+		)
+
 		# The CRM finds the contacts of a client by the client's name.
 		inside("rename_client", CARE, __name__)
 		contacts = call(
@@ -607,19 +658,21 @@ class TestTools(UnitTestCase):
 		)
 		self.assertEqual(len(contacts), 1)
 
-		# A firm that is called like a person, and a person like a firm.
-		self.make_deal(ann, "0112", first_name="Pat", last_name="Murphy")
-		quinn = {"first_name": "Quinn", "organization_name": "Pat Murphy"}
-		self.asked("is taken already", self.make_deal, ann, "0113", **quinn)
-		self.make_deal(ann, "0113", **quinn | {"organization_name": "Pat Murphy Inc"})
-		self.asked("is taken already", self.make_deal, ann, "0116", first_name="Pat", last_name="Murphy Inc")
-		self.win(ann, "0112")
-		self.win(ann, "0113")
+		# A firm that is called like a person, and a second person of that name. Bills don't carry the number.
+		pat, taken = {"first_name": "Pat", "last_name": "Murphy"}, "is in your files already"
+		firm = {"first_name": "Quinn", "organization_name": "Pat Murphy"}
+		self.make_deal(ann, "0112", **pat)
+		self.asked(taken, self.make_deal, ann, "0113", **firm)
+		self.make_deal(ann, "0113", **firm, somebody_else=1)
+		self.make_deal(ann, "0118", **pat, somebody_else=1)
+		for phone in ("0112", "0113", "0118"):
+			self.win(ann, phone)
 		self.assertEqual(
-			self.customers("Pat Murphy", "Pat Murphy Inc"),
+			self.customers("Pat Murphy"),
 			[
 				["Pat Murphy", "Individual", ["+1 312 555 0112"], 1],
-				["Pat Murphy Inc", "Company", ["+1 312 555 0113"], 1],
+				["Pat Murphy", "Company", ["+1 312 555 0113"], 1],
+				["Pat Murphy", "Individual", ["+1 312 555 0118"], 1],
 			],
 		)
 
@@ -666,8 +719,9 @@ class TestTools(UnitTestCase):
 			]
 			self.assertEqual([answer.status_code for answer in answers], [403] * 4)
 			self.assertEqual(person.get(item).status_code, 200)
-		new_name = {"doctype": "CRM Product", "old_name": "Visit", "new_name": "Call"}
-		call(person, "frappe.client.rename_doc", **new_name)
+			for old, new in (("Visit", "Call"), ("Call", "Visit")):
+				call(person, "frappe.client.rename_doc", doctype="CRM Product", old_name=old, new_name=new)
+				self.assertEqual(person.get(item).status_code, 200)
 		self.assertEqual(inside("items", CARE, __name__), [["Visit", 0]])
 
 	def test_8_the_crm_is_added_to_the_erp(self):
@@ -693,7 +747,7 @@ class TestTools(UnitTestCase):
 		ann = web(STORE, "ann")
 		self.assertEqual(ann.start_page, "crm")
 		jane = {"first_name": "Jane", "last_name": "Roe", "mobile_no": "+1 312 555 0203"}
-		self.asked("Jane Roe is taken already", call, ann, CREATE_DEAL, doc=OPEN | jane)
+		self.asked("Jane Roe is in your files already", call, ann, CREATE_DEAL, doc=OPEN | jane)
 		jane["organization"] = "Jane Roe"
 		for deal in (jane, {"first_name": "Omar", "organization_name": "Blue Ox Tools"}):
 			call(ann, CREATE_DEAL, doc=OPEN | deal | {"status": "Won"})
@@ -731,24 +785,48 @@ class TestBrand(IntegrationTestCase):
 			self.assertEqual(self.visit(logo).status_code, 200)
 
 	def test_a_migration_puts_it_back(self):
-		self.assertEqual(frappe.get_hooks("after_migrate")[-1], "equip_core.brand.apply")
-		places = (
-			("Website Settings", "app_logo"),
-			("Navbar Settings", "app_logo"),
-			("FCRM Settings", "brand_logo"),
-		)
-		for place in places:
-			frappe.db.set_single_value(*place, "/assets/erpnext/images/erpnext-logo.svg")
+		ours = ["equip_core.brand.apply", "equip_core.clients.prepare"]
+		self.assertEqual(frappe.get_hooks("after_migrate")[-2:], ours)
+		places = {
+			("Website Settings", "app_name"): brand.NAME,
+			("Website Settings", "app_logo"): brand.LOGO,
+			("Website Settings", "favicon"): brand.LOGO,
+			("Website Settings", "splash_image"): brand.LOGO,
+			("Website Settings", "title_prefix"): brand.NAME,
+			("Website Settings", "footer_powered"): brand.NAME,
+			("System Settings", "app_name"): brand.NAME,
+			("System Settings", "disable_standard_email_footer"): 1,
+			("Navbar Settings", "app_logo"): brand.LOGO,
+			("FCRM Settings", "brand_name"): brand.NAME,
+			("FCRM Settings", "brand_logo"): brand.LOGO,
+			("FCRM Settings", "favicon"): brand.LOGO,
+		}
+		for place, ours in places.items():
+			frappe.db.set_single_value(*place, 0 if ours == 1 else "ERPNext")
 		for link in self.links():
 			link.db_set("hidden", 0)
 		# A company that was made by hand has no language yet, and still must migrate.
 		frappe.db.set_single_value("System Settings", "language", None)
 		brand.apply()
-		for place in places:
-			self.assertEqual(frappe.db.get_single_value(*place), brand.LOGO)
+		for place, ours in places.items():
+			self.assertEqual(frappe.db.get_single_value(*place), ours, place)
 		seen = {link.get("item_label") or link.get("label") for link in self.links() if not link.hidden}
 		self.assertEqual(seen & {"About", "Settings"}, {"About", "Settings"})
 		self.assertFalse(seen & {"Documentation", "User Forum", "Login to Frappe Cloud", "Frappe Support"})
+
+	def test_a_migration_renews_the_question(self):
+		script = "CRM Form Script", "Same name", "script"
+		ours = Path(clients.__file__).with_suffix(".js").read_text()
+		self.assertIn("Is it the same person?", ours)
+		frappe.db.set_value(*script, "old")
+		clients.prepare()
+		self.assertEqual(frappe.db.get_value(*script), ours)
+
+	def test_strangers_make_no_deals(self):
+		form = {"doctype": "Web Form", "title": "Order", "route": "order", "doc_type": "CRM Deal"}
+		field = {"fieldname": "first_name", "fieldtype": "Data", "label": "Your name"}
+		form = frappe.get_doc(form | {"web_form_fields": [field]})
+		self.assertRaisesRegex(frappe.ValidationError, "makes leads", form.insert)
 
 	def links(self):
 		return (

@@ -9,7 +9,7 @@ import frappe
 from frappe.gettext.translate import get_catalog
 from frappe.utils import add_days, now_datetime, nowdate
 
-from equip_core.clients import DEAL
+from equip_core.clients import DEAL, create_deal
 
 
 def read(trade):
@@ -56,7 +56,7 @@ def fill(trade, password):
 		frappe.set_user(call["deal_owner"])
 		days, title = call.pop("task")
 		call["start_wanted"] = add_days(nowdate(), call["start_wanted"])
-		deal = frappe.call("crm.fcrm.doctype.crm_deal.crm_deal.create_deal", doc=call)
+		deal = create_deal(call)
 		task = {"doctype": "CRM Task", "title": title, "status": "Todo", "priority": "Medium"}
 		task |= {"due_date": add_days(now_datetime(), days), "assigned_to": call["deal_owner"]}
 		frappe.get_doc(task | {"reference_doctype": DEAL, "reference_docname": deal}).insert()

@@ -4,7 +4,7 @@
 
 - Task: T03, the CRM in the product. The owner said yes to Frappe CRM on 2026-12-26 and asked that CRM and ERP be separate tools which work alone or together, without complicating things, and that the CRM fit home care with the greatest ease of use and data protection (T07 and part of T04, right after T03). Approved so far: T01, T02a and US1. T02b has an approved spec and nothing built.
 - Tried on 2026-12-26 in a throw-away system: Frappe CRM 16.10.0 on our engine, turned into a warehouse and a home care CRM by data alone. How to do each step is in docs/engine.md, what it lacks in docs/blueprint/7-crm-first.md. Nothing of it is in this repository.
-- Exact next action: this is the branch of T07, the two packs, on top of T03 before its second audit. Its tests pass. See PROGRESS.md on main.
+- Exact next action: this is the branch of T07, the two packs, on top of T03 as it is audited for the last time. Its tests pass. See PROGRESS.md on main.
 - The owner's copy: he wants every file on his PC as well, in the git clone `C:\CRM-ERP`. Bring it up to date after every push, with the steps in docs/log.md under "The owner's copy". When the folder isn't connected to the session, ask him to press Pull there.
 - Last approved: T02a-approved and US1-approved, both on the commit "T02a and US1 approved" of 2026-12-26. Nothing is half-done since then; T02b has only its spec.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh` (about 8 minutes, most of it the company commands); when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.

@@ -1,12 +1,14 @@
 """What the CRM and the ERP of one company tell each other. An organization of the CRM and its customer in the ERP
 are tied by a link, not by their names, because names get corrected and two people may share one."""
 
+import re
+
 import click
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.permissions import add_permission, update_permission_property
 
-from equip_core.clients import DEAL, ORGANIZATION, belong, find_client
+from equip_core.clients import DEAL, ORGANIZATION, belong, find_client, open_file
 
 
 def connect():
@@ -69,12 +71,15 @@ def of_deal(deal):
 	"""The customer of the deal's organization. It is made if there is none, with the rights of the system: who may
 	win a deal may not always make customers."""
 	if not deal.organization:
-		find_client(deal)
-		deal.db_set("organization", deal.organization)
+		contact = next((row.contact for row in deal.contacts if row.is_primary), None)
+		deal.db_set("organization", open_file(deal, find_client(deal, contact)))
 	client = frappe.get_doc(ORGANIZATION, deal.organization)
 	customer = client.customer or (not client.is_person and firm_in_erp(client.name))
 	if not customer:
-		new = {"doctype": "Customer", "customer_name": client.name}
+		# The number of a second "Mary Shaw (2)" doesn't belong on a bill.
+		plain = re.sub(r" \(\d+\)$", "", client.name)
+		name = plain if frappe.db.exists(ORGANIZATION, plain) else client.name
+		new = {"doctype": "Customer", "customer_name": name}
 		new["customer_type"] = "Individual" if client.is_person else "Company"
 		customer = frappe.get_doc(new).insert(ignore_permissions=True).name
 	if client.customer != customer:
