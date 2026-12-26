@@ -63,11 +63,12 @@ class Walk:
 			self.form.get_by_placeholder(re.compile(label.replace("_", " "), re.I)).first.fill(text)
 
 	def held(self):
+		"""Every word on the form and in its fields, so a missing default shows as well."""
 		boxes = self.form.locator(
 			"input:visible:not([type=checkbox]), textarea:visible, [contenteditable=true]"
 		).all()
-		return [
-			text for box in boxes if (text := box.evaluate("(box) => box.value ?? box.innerText").strip())
+		return self.form.inner_text().split() + [
+			box.evaluate("(box) => box.value ?? box.innerText") for box in boxes
 		]
 
 	def switch(self):
@@ -124,9 +125,10 @@ def main():
 		walk = Walk(browser.new_page(viewport={"width": 1366, "height": 760}))
 		firm, person = f"Dock {TAG}", {"first_name": "Mary", "last_name": TAG}
 
+		fresh = {}
 		for page in ("deals", "leads", "organizations", "contacts", "tasks", "notes", "call-logs"):
 			walk.open(page)
-			fresh = walk.held()
+			fresh[page] = walk.held()
 			walk.type_everywhere()
 			if page != "contacts":  # the CRM empties that one itself
 				check(
@@ -134,25 +136,24 @@ def main():
 				)
 			walk.close()
 			walk.open()
-			check(f"{page}: the form holds nothing of one that was given up", walk.held(), fresh)
+			check(f"{page}: the form after one that was given up is like new", walk.held(), fresh[page])
 
 		walk.slow_down()
 		walk.open("deals")
 		walk.type_everywhere()
 		walk.close()
 		walk.open()
-		check("deals on a slow line: the same", walk.held(), ["$ 0.00"])
+		check("deals on a slow line: the same", walk.held(), fresh["deals"])
 		walk.slow_down(False)
 
 		walk.open("deals")
-		fresh = walk.held()
 		walk.fill(first_name="Lee", mobile=number(), organization_name=firm)
 		walk.save(twice=True)
 		check("two clicks make one deal", walk.sent, [[None, firm]])
 		walk.page.get_by_role("link", name="Deals").first.click()
 		walk.wait(3)
 		walk.open()
-		check("the form holds nothing of the last deal", walk.held(), fresh)
+		check("the form after a deal is like new", walk.held(), fresh["deals"])
 
 		walk.switch()
 		walk.choose(firm)

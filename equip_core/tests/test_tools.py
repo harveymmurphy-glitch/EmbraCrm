@@ -361,6 +361,7 @@ class TestTools(UnitTestCase):
 				"the CRM's first questions": False,
 				"servers that may sign people in": ["https://nobody.invalid/site/callback"],
 				"emails held back": None,
+				"left out": [],
 			},
 		)
 		inside("hire", CARE, __name__)
