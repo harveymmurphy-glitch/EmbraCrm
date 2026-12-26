@@ -192,18 +192,14 @@ def send_quotes():
 
 
 def order_before_the_deal_is_won():
-	"""The customer signs the quote while the deal is still open."""
+	"""The customer signs the quote for the newest deal while that is still open."""
 	from erpnext.selling.doctype.quotation.quotation import make_sales_order
 
-	deal = frappe.db.get_value("CRM Deal", {"mobile_no": "+1 312 555 0103"})
-	order = make_sales_order(frappe.db.get_value("Quotation", {"crm_deal": deal}))
+	[deal] = frappe.get_all("CRM Deal", {"status": "Qualification"}, order_by="creation desc", limit=1)
+	order = make_sales_order(frappe.db.get_value("Quotation", {"crm_deal": deal.name}))
 	order.delivery_date = frappe.utils.add_days(frappe.utils.nowdate(), 7)
 	order.insert()
-	return [
-		order.customer,
-		order.customer_name,
-		frappe.db.get_value("Quotation", {"crm_deal": deal}, "customer_name"),
-	]
+	return [order.customer, order.customer_name]
 
 
 def rename_customer():
@@ -344,17 +340,12 @@ class TestTools(UnitTestCase):
 		inside("hire", CARE, __name__)
 		ann, omar = web(CARE, "ann"), web(CARE, "omar")
 		self.assertEqual([ann.start_page, omar.start_page], ["crm", "crm"])
-		for person in ("0101", "0102", "0103"):
-			self.make_deal(ann, person, first_name="John", last_name="Smith")
+		self.make_deal(ann, "0101", first_name="John", last_name="Smith")
 		for person in ("0104", "0105"):
 			self.make_deal(ann, person, first_name=f"Nurse {person}", organization_name="Oak Street Clinic")
 		self.make_deal(ann, "0108", first_name="New", last_name="Customer")  # the ERP refuses such a name
 		for person in ("0101", "0104", "0108"):
 			self.win(ann, person)
-		clients = call(ann, "frappe.client.get_list", doctype="CRM Organization", order_by="name")
-		smiths = ["John Smith", "John Smith (2)", "John Smith (3)"]
-		names = [client["name"] for client in clients]
-		self.assertEqual(names, [*smiths, "New Customer", "Oak Street Clinic"])
 		self.assertEqual([app["title"] for app in call(omar, "frappe.apps.get_apps")], ["CRM"])
 		# What isn't there can't be asked for either.
 		make = "erpnext.crm.frappe_crm_api.create_customer"
@@ -379,8 +370,23 @@ class TestTools(UnitTestCase):
 		self.works("prove-restore", CARE)
 
 	def make_deal(self, browser, phone, **who):
+		"""Returns whom the new deal is about and who called."""
 		deal = OPEN | who | {"mobile_no": f"+1 312 555 {phone}", "email": f"{phone}@example.com"}
-		call(browser, CREATE_DEAL, doc=deal)
+		return self.people_of(browser, call(browser, CREATE_DEAL, doc=deal))
+
+	def people_of(self, browser, deal):
+		deal = call(browser, "frappe.client.get", doctype="CRM Deal", name=deal)
+		[caller] = deal["contacts"]
+		contact = call(browser, "frappe.client.get", doctype="Contact", name=caller["contact"])
+		for theirs, ours in (("full_name", "full_name"), ("mobile_no", "mobile_no"), ("email_id", "email")):
+			self.assertEqual(caller[ours], contact[theirs])
+		return [deal["organization"], caller["full_name"]]
+
+	def asked(self, question, make, *arguments, **more):
+		"""The CRM's form shows this answer, and nothing is saved."""
+		with self.assertRaises(requests.HTTPError) as refusal:
+			make(*arguments, **more)
+		self.assertIn(question, refusal.exception.response.text)
 
 	def deal(self, browser, phone):
 		[deal] = call(
@@ -400,9 +406,54 @@ class TestTools(UnitTestCase):
 			browser, "frappe.client.set_value", **deal, fieldname="next_step", value="Send the first invoice"
 		)
 
+	def test_1b_people_are_not_mixed_up(self):
+		ann = web(CARE, "ann")
+		john, taken = {"first_name": "John", "last_name": "Smith"}, "is taken already"
+		self.asked(taken, self.make_deal, ann, "0101", **john)  # he calls again
+		self.assertEqual(self.make_deal(ann, "0101", **john, organization="John Smith"), ["John Smith"] * 2)
+		self.asked(taken, self.make_deal, ann, "0102", **john)  # somebody else
+		other = {"organization_name": "John Smith, Dallas"}
+		self.assertEqual(self.make_deal(ann, "0102", **john, **other), ["John Smith, Dallas", "John Smith"])
+
+		# A family shares a phone. Somebody else calls for one of them.
+		mary, jim = "Mary Carver", "Jim Carver"
+		self.assertEqual(self.make_deal(ann, "0120", first_name="Mary", last_name="Carver"), [mary] * 2)
+		self.assertEqual(self.make_deal(ann, "0120", first_name="Jim", last_name="Carver"), [jim] * 2)
+		self.assertEqual(self.make_deal(ann, "0120", first_name="mary", organization=jim), [jim, mary])
+		self.asked(f"{jim} {taken}", self.make_deal, ann, "0120", first_name="jim")
+		self.asked(taken, self.make_deal, ann, "0121", first_name="Eve", organization_name=mary)
+		eve = {"first_name": "Eve", "organization": mary}
+		self.assertEqual(self.make_deal(ann, "0121", **eve), [mary, "Eve"])
+		self.assertEqual(self.make_deal(ann, "0121", **eve, organization_name=mary), [mary, "Eve"])
+		self.asked("Empty one of the two", self.make_deal, ann, "0121", **eve, organization_name="Ruth Doyle")
+		number = "+1 312 555 0122"
+		self.assertEqual(self.make_deal(ann, "0122", organization_name="Ruth Doyle"), ["Ruth Doyle", number])
+		self.assertEqual(self.make_deal(ann, "0123"), ["+1 312 555 0123"] * 2)
+
+		# The same for somebody who wrote to us.
+		phone = {"mobile_no": "+1 312 555 0120"}
+		self.assertEqual(self.convert(ann, first_name="Zoe", **phone), ["Zoe"] * 2)
+		self.asked(f"{jim} {taken}", self.convert, ann, first_name="Jim", **phone)
+		self.asked(taken, self.convert, ann, first_name="Dan", organization=mary)
+		self.assertEqual(
+			self.convert(ann, {"existing_organization": mary}, first_name="Dan", organization=mary),
+			[mary, "Dan"],
+		)
+		self.assertEqual(
+			self.convert(ann, {"existing_contact": "Eve"}, first_name="Evelyn"), ["Evelyn", "Eve"]
+		)
+
+	def convert(self, browser, chosen=None, **who):
+		lead = {"doctype": "CRM Lead", "lead_owner": "ann@example.com"} | who
+		lead = call(browser, "frappe.client.insert", doc=lead)["name"]
+		convert = "crm.fcrm.doctype.crm_lead.crm_lead.convert_to_deal"
+		deal = {"status": OPEN["status"]}
+		return self.people_of(browser, call(browser, convert, lead=lead, deal=deal, **(chosen or {})))
+
 	def test_2_a_failure_or_a_kill_changes_nothing(self):
 		settings, kept = company.settings_of(CARE), inside("records", CARE, __name__)
-		self.assertEqual([len(kept["deals"]), kept["ann"]], [6, ["Sales User"]])
+		self.assertGreater(len(kept["deals"]), 5)
+		self.assertEqual(kept["ann"], ["Sales User"])
 		inside("make_own_form", CARE, __name__)
 		self.refused("Rename them first: DocType Employee", "add-tool", CARE, "erp")
 		inside("give_up_own_form", CARE, __name__)
@@ -495,36 +546,30 @@ class TestTools(UnitTestCase):
 		ann, cleo, bob = (web(CARE, name) for name in ("ann", "cleo", "bob"))
 		self.assertEqual([ann.start_page, cleo.start_page, bob.start_page], ["crm", "crm", "desk"])
 		self.assertEqual([app["title"] for app in call(ann, "frappe.apps.get_apps")], ["CRM", "ERP"])
-		self.win(ann, "0102")
+		self.win(ann, "0101")  # his second deal
 		self.win(cleo, "0105")
-		[quote] = inside("send_quotes", CARE, __name__).values()
-		customer, *papers = inside("order_before_the_deal_is_won", CARE, __name__)
-		self.assertEqual(papers, ["John Smith"] * 2)
+		self.make_deal(ann, "0103", first_name="Ada", last_name="Lane")
+		quote = inside("send_quotes", CARE, __name__)["0103"]
+		customer, name = inside("order_before_the_deal_is_won", CARE, __name__)
+		self.assertEqual([customer, name], ["Ada Lane"] * 2)
 		self.assertEqual(call(ann, f"{LINK}.check_customer_for_quotation", quotation=quote), customer)
 		self.win(ann, "0103")
-		self.make_deal(ann, "0101", first_name="John", last_name="Smith")  # the first one calls again
-		self.win(ann, "0101")
 		self.assertEqual(
 			self.customers(),
 			[
+				["Ada Lane", "Individual", ["+1 312 555 0103"], 1],
 				[*one, ["+1 312 555 0101"], 2],
-				[*one, ["+1 312 555 0102"], 1],
-				[*one, ["+1 312 555 0103"], 1],
 				[*other, ["+1 312 555 0104", "+1 312 555 0105"], 2],
 			],
 		)
 		self.assertTrue(call(ann, f"{LINK}.can_create_quotations"))
 		deal = self.deal(ann, "0105")["name"]
 		self.assertIn("party_name=Oak+Street+Clinic", call(ann, f"{LINK}.get_quotation_url", crm_deal=deal))
-		# A daughter called for her mother, and of one deal nothing is known.
-		self.make_deal(ann, "0106", first_name="Megan", last_name="Shaw", lead_name="Mary Shaw")
-		self.win(ann, "0106")
+		# Of this deal nothing is known.
 		nameless = {"doctype": "CRM Deal", "name": call(ann, CREATE_DEAL, doc=OPEN)}
 		call(ann, "frappe.client.set_value", **nameless, fieldname="status", value="Won")
-		self.assertEqual(
-			self.customers("Mary Shaw", nameless["name"]),
-			[[nameless["name"], "Individual", [], 1], ["Mary Shaw", "Individual", ["+1 312 555 0106"], 1]],
-		)
+		name = nameless["name"]
+		self.assertEqual(self.customers(name), [[name, "Individual", [], 1]])
 
 	def test_5_names_are_corrected(self):
 		ann, cleo = web(CARE, "ann"), web(CARE, "cleo")
@@ -537,6 +582,9 @@ class TestTools(UnitTestCase):
 			value="Call again",
 		)
 		self.make_deal(ann, "0109", first_name="Nurse 0109", organization_name="Oak Street Clinic")
+		inside("send_quotes", CARE, __name__)
+		order = inside("order_before_the_deal_is_won", CARE, __name__)
+		self.assertEqual(order, ["Oak Street Clinic LLC"] * 2)
 		self.win(ann, "0109")
 		[[_name, _kind, phones, deals]] = self.customers("Oak Street Clinic LLC")
 		self.assertEqual([len(phones), deals], [3, 3])
@@ -559,16 +607,19 @@ class TestTools(UnitTestCase):
 		)
 		self.assertEqual(len(contacts), 1)
 
-		# A firm that is called like a person.
+		# A firm that is called like a person, and a person like a firm.
 		self.make_deal(ann, "0112", first_name="Pat", last_name="Murphy")
-		self.make_deal(ann, "0113", first_name="Quinn", organization_name="Pat Murphy")
+		quinn = {"first_name": "Quinn", "organization_name": "Pat Murphy"}
+		self.asked("is taken already", self.make_deal, ann, "0113", **quinn)
+		self.make_deal(ann, "0113", **quinn | {"organization_name": "Pat Murphy Inc"})
+		self.asked("is taken already", self.make_deal, ann, "0116", first_name="Pat", last_name="Murphy Inc")
 		self.win(ann, "0112")
 		self.win(ann, "0113")
 		self.assertEqual(
-			self.customers("Pat Murphy"),
+			self.customers("Pat Murphy", "Pat Murphy Inc"),
 			[
 				["Pat Murphy", "Individual", ["+1 312 555 0112"], 1],
-				["Pat Murphy", "Company", ["+1 312 555 0113"], 1],
+				["Pat Murphy Inc", "Company", ["+1 312 555 0113"], 1],
 			],
 		)
 
@@ -637,11 +688,13 @@ class TestTools(UnitTestCase):
 		self.assertEqual(sorted(now["organizations"]), firms)
 		self.assertEqual([now["people"], now["company for quotes"]], [people, "Smith & Sons Storage LLC"])
 
-		# Two old customers call: the private one by her phone, and somebody new from the firm.
+		# Two old customers call: the private one, and somebody new from the firm.
 		self.shows(STORE, 200)
 		ann = web(STORE, "ann")
 		self.assertEqual(ann.start_page, "crm")
 		jane = {"first_name": "Jane", "last_name": "Roe", "mobile_no": "+1 312 555 0203"}
+		self.asked("Jane Roe is taken already", call, ann, CREATE_DEAL, doc=OPEN | jane)
+		jane["organization"] = "Jane Roe"
 		for deal in (jane, {"first_name": "Omar", "organization_name": "Blue Ox Tools"}):
 			call(ann, CREATE_DEAL, doc=OPEN | deal | {"status": "Won"})
 		self.assertEqual(

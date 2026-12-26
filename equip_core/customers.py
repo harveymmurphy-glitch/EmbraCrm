@@ -6,7 +6,7 @@ import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.permissions import add_permission, update_permission_property
 
-from equip_core.clients import DEAL, ORGANIZATION, belong, find_client, free_name, plain
+from equip_core.clients import DEAL, ORGANIZATION, belong, find_client
 
 
 def connect():
@@ -50,8 +50,11 @@ def attempt(work, doctype, name):
 
 
 def of_customer(customer):
-	"""Makes the organization of a customer whom the ERP had first."""
-	name = free_name(customer.customer_name)
+	"""Makes the organization of a customer whom the ERP had first. Two of them may share a name."""
+	number, name = 1, customer.customer_name
+	while frappe.db.exists(ORGANIZATION, name):
+		number += 1
+		name = f"{customer.customer_name} ({number})"
 	organization = {"doctype": ORGANIZATION, "organization_name": name, "customer": customer.name}
 	organization |= {"is_person": customer.customer_type == "Individual"}
 	frappe.get_doc(organization | {"address": customer.customer_primary_address}).insert()
@@ -69,7 +72,7 @@ def of_deal(deal):
 	client = frappe.get_doc(ORGANIZATION, deal.organization)
 	customer = client.customer or (not client.is_person and firm_in_erp(client.name))
 	if not customer:
-		new = {"doctype": "Customer", "customer_name": plain(client.name)}
+		new = {"doctype": "Customer", "customer_name": client.name}
 		new["customer_type"] = "Individual" if client.is_person else "Company"
 		customer = frappe.get_doc(new).insert(ignore_permissions=True).name
 	if client.customer != customer:
@@ -98,11 +101,6 @@ def both():
 def on_deal(deal, method):
 	if both() and frappe.db.get_value("CRM Deal Status", deal.status, "type") == "Won":
 		of_deal(deal)
-
-
-def on_quote(quote, method):
-	if both() and quote.quotation_to == DEAL and quote.customer_name:
-		quote.customer_name = plain(quote.customer_name)
 
 
 def on_order(order, method):
