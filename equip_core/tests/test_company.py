@@ -341,7 +341,7 @@ def erase():
 		with suppress(ValueError):  # the tests damage the settings of companies that have no database
 			company.discard(str(folder))
 		shutil.rmtree(folder, ignore_errors=True)
-	for file in ("release", "waiting", "asked", "release_request"):
+	for file in ("release", "release_page", "release_upload", "waiting", "asked"):
 		Path(file).unlink(missing_ok=True)
 	for store in Path(os.environ["RESTIC_REPOSITORY"]).glob("*.test.localhost"):
 		shutil.rmtree(store)

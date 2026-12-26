@@ -1,6 +1,6 @@
 # The CRM first, for warehouses and home care
 
-Status: DRAFT of 26 December 2026, waiting for the owner's approval. It rests on his words of that day, kept in docs/log.md. Once approved, it wins wherever it contradicts parts 1 to 6. Part 6 keeps the American tax and law facts.
+Status: DRAFT of 26 December 2026. It rests on the owner's words of that day, kept in docs/log.md. He approved Frappe CRM and asked for CRM and ERP as separate tools the same day; the rest waits for his approval. Once approved, it wins wherever it contradicts parts 1 to 6. Part 6 keeps the American tax and law facts.
 
 Marks: (k) is general knowledge, not looked up. (e) is an estimate. The rest was tried on our own system on 26 December or carries its source. A lawyer confirms everything about law and licences.
 
@@ -26,13 +26,13 @@ Nothing ready-made turned up for either trade, only other software: [Marley Heal
 | [Corteza](https://github.com/cortezaproject/corteza) | Apache 2.0 | The same, and more a building kit than a finished CRM |
 | [Twenty](https://github.com/twentyhq/twenty), [EspoCRM](https://github.com/espocrm/espocrm), [SuiteCRM](https://github.com/SuiteCRM/SuiteCRM-Core), [IDURAR](https://github.com/idurar/idurar-erp-crm) | AGPLv3 | The licence of the first row without its advantages |
 
-**Recommended: Frappe CRM, unchanged, set up by data only.** This needs one exception from the owner to his rule "Never AGPL" in AGENTS.md. Until he gives it, nothing of it enters the repository.
+**Chosen: Frappe CRM, unchanged, set up by data only.** The owner made one exception to his rule "Never AGPL" for it on 26 December 2026.
 
 Section 13 of that licence: whoever *modifies* the program and lets people use it over a network must offer them the source of the modified version. Hosting and selling are allowed. Hence our rules:
 
 1. We never change its files and never copy from them. A wish goes to its makers.
 2. What makes it ours is data: name, logo, words, stages, fields, boards.
-3. Our own code stays in equip_core and works without calling or replacing the CRM's code.
+3. Our own code stays in equip_core, which also runs without the CRM. The two meet only where the engine lets apps meet: our code acts when a record is saved (deal, organization, contact, customer, sales order), adds two fields to the organization, and answers one question of the CRM itself, which customer a quote belongs to. It copies nothing from the CRM and imports nothing of it.
 4. The help page names the program and links to its source.
 5. A US lawyer confirms this before the first paying customer. The worst case: customers may ask for the source of equip_core. Nobody's data and not our name.
 
@@ -115,7 +115,7 @@ The gates stay. The first one is still open: no buyer has been asked yet. Step 1
 
 ## Decisions for the owner
 
-1. One exception to "Never AGPL", for Frappe CRM used unchanged. Recommended: yes.
+1. One exception to "Never AGPL", for Frappe CRM used unchanged. Approved by the owner on 26 December 2026.
 2. Warehouses that work for others, and agencies of 10 to 100 staff first; the big ones once the security papers exist. Recommended: yes.
 3. Where will the support team sit? In India it can serve warehouses everywhere and American home care without seeing health data. Home care in the Emirates needs people there.
 4. The price floor of $159 a month with ten users. Recommended: yes, until about 40 customers pay.

@@ -70,9 +70,9 @@ Frappe 16.68.0, ERPNext 16.64.1. Read on 2026-12-25. Check a line again after an
 - `rclone serve restic --append-only` refuses to delete or overwrite anything but locks (403). Junk under a new name is accepted; `restic snapshots` then complains but goes on.
 - healthchecks.io tells a person only when a check changes its state.
 
-**Frappe CRM 16.10.0, tried on 2026-12-26 beside our app in a throw-away system** (commit 3f710ff8, needs Frappe 16.63 or newer; not in our engine until the owner allows its licence)
+**Frappe CRM 16.10.0, tried on 2026-12-26 beside our app in a throw-away system** (commit 3f710ff8, needs Frappe 16.63 or newer; in our engine since T03)
 
-- Into the image: `bench get-app --branch v16.10.0 https://github.com/frappe/crm`, without our `UV_CONSTRAINT` (its own packages aren't in the constraints yet). `get-app` rewrites `apps.txt` and drops equip_core: write the list again. In a company: `bench --site X install-app crm`. `backup-company` and `prove-restore` work with it unchanged.
+- `bench get-app` rewrites `apps.txt` and drops equip_core: write the list again.
 - Brand: `FCRM Settings`, fields `brand_name`, `brand_logo`, `favicon`; also `disable_onboarding`, `setup_completed`, `enable_morning_digest` (on by default; the email names clients and their tasks), `currency`, `enable_forecasting` (makes value and date of a deal required).
 - Stages: `CRM Deal Status` (`deal_status`, `position`, `probability`, `color`, `type` Open, Ongoing, On Hold, Won or Lost) and `CRM Lead Status`. The default ones can be deleted while unused. Lists: `CRM Lead Source`, `CRM Lost Reason`.
 - Fields of a trade: Custom Fields on `CRM Deal`, then name them in the JSON of `CRM Fields Layout` "CRM Deal-Side Panel", "CRM Deal-Quick Entry" and "CRM Deal-Data Fields".
@@ -82,3 +82,23 @@ Frappe 16.68.0, ERPNext 16.64.1. Read on 2026-12-25. Check a line again after an
 - Rights: Sales User sees own and assigned deals, Sales Manager all (`crm/permissions/org_hierarchy.py`). Sales User may create, change and delete stages, lost reasons and public lists, and export.
 - Its pages load `https://pulse.m.frappe.cloud/assets/pulse/js/pulse_client.js` even with `enable_telemetry` 0 (`frappe/ui/src/telemetry/pulse.ts`). A `Content-Security-Policy` header with `script-src 'self' 'unsafe-inline' 'unsafe-eval'` and `connect-src 'self'` stopped it, and board, record and dashboard worked on. Live updates need their own address in `connect-src`.
 - It calls outside from the server for exchange rates (`crm/api/exchange_rate.py`), company look-up (`crm/domain_enrichment/`), lead import (`crm/lead_syncing/`) and telephony. All idle until set up, except exchange rates when a deal has a second currency.
+
+**A tool that comes later** (T03, 2026-12-26)
+
+- `maintenance_mode` stops new requests and new jobs, not those that have begun. A request or job holds a database connection until it ends, so `information_schema.processlist` shows whether somebody still works. A connection that is cut makes itself anew, with a transaction half done: wait, don't kill.
+- A scheduled job that meets a closed company is refused, isn't marked as done and runs later. `bench_id` in a company's settings gives it a queue of its own, but jobs which others add there afterwards are never read.
+- `install-app erpnext` replaces a DocType, report, print format or page of the customer that has the same name, sets print settings, the default letterhead and the role profiles of its own names back, and turns the tour (`enable_onboarding`) on. Nothing else of a company changed: compared before and after, all tables.
+- A web process with `developer_mode` keeps the list of a company's apps for as long as it lives.
+- `/api/method/frappe.integrations.oauth2.register_client` lets any stranger register a program, `OAuth Settings` switches it off. `allowed_embedding_domains` of a web form goes into `Content-Security-Policy` as it is typed, semicolons and further rules included.
+- Files under `/files` and `/assets` are sent by the web server itself and pass no `after_request`: a public HTML file runs in our name. For now only administrators may upload public files (`System Settings`); the web server of T02c must send `/files` as an attachment or with a rule that runs nothing.
+
+**Frappe CRM and people without a firm** (T03 and T07, 2026-12-26)
+
+- Start page, boards, lists and notices call a deal by its `organization`; `lead_name` stands in only in notices, notes and calls. Search looks at organization, email and mobile.
+- `crm.fcrm.doctype.crm_deal.crm_deal.create_deal` puts a typed organization name on the organization that has it already, and takes an existing contact whose phone or email is exactly the same.
+- Deal numbers are given again after a deletion. Its link to ERPNext finds a customer by that number or by the organization's name (`erpnext_crm_settings.py` in the CRM, `erpnext/crm/frappe_crm_api.py`), so both can lead to a stranger's account.
+- `CRM Product` with `sync_products` on changes, renames and shares the ERP's items.
+- Shared lists that aren't `public` save themselves on any change by anybody. A phone opens the first list that is marked as default, in the order leads, deals, contacts, organizations.
+- Start pages and dashboard are records of `CRM Dashboard`: "Home - Agent Default", "Home - Manager Default", "Manager Dashboard".
+- In the short form the names of the sections matter: `contact_section`, `contact_details_section`, `organization_section`, `organization_details_section` drive its two switches.
+- Only its makers can change: the button "Enrich", dates like "25 Dec, 04:07 pm", amounts like "$ 2,800.00", the legend of "Sales trend".

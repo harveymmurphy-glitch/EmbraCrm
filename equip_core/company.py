@@ -45,6 +45,7 @@ NAME = re.compile(r"(?=.{1,80}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]
 # With these settings the web server refuses a company, nothing is scheduled in it, and the jobs that the
 # engine queues for it wait in queues of its own, where only finish_jobs() finds them.
 CLOSED = ("maintenance_mode", "allow_reads_during_maintenance", "bench_id")
+MEMORY = 60  # Seconds for which a web process keeps a company's settings.
 # What a customer can set up to act or send by itself whenever a record is saved.
 SENDERS = ("Notification", "Webhook", "Flow Trigger", "Automation Flow")
 
@@ -92,11 +93,8 @@ def add_tool(site, tool):
 		# As long as this file is there, the next command opens the company again, even if this one is killed.
 		write_settings(f"{site}/open.json", settings)
 		try:
-			# No bench_id here as in a copy, or jobs that are still running would add others that nobody runs.
-			pause = {"maintenance_mode": 1, "allow_reads_during_maintenance": 0}
-			write_settings(f"{site}/site_config.json", settings | pause)
 			echo(f"{site} is closed for some minutes.")
-			wait_until_idle(site, settings["db_user"])
+			close(site, settings)
 			backup(site)
 			with workplace(site):
 				damage = rebuild(site, "latest", hold=False)
@@ -207,9 +205,15 @@ def locked(site, kind="", wait=0):
 
 def reopen(site):
 	with suppress(FileNotFoundError):
-		user = json.loads(Path(site, "open.json").read_text())["db_user"]
-		database_root().sql(f"alter user if exists `{user}`@`%` account unlock")
+		settings = json.loads(Path(site, "open.json").read_text())
+		let_in(settings, "account unlock")
 		os.rename(f"{site}/open.json", f"{site}/site_config.json")
+
+
+def let_in(settings, more=""):
+	"""Makes the password in these settings the one that opens the company's database."""
+	user = f"`{settings['db_user']}`@`%%`"
+	database_root().sql(f"alter user if exists {user} identified by %s {more}", settings["db_password"])
 
 
 @contextmanager
@@ -401,10 +405,23 @@ def switch_senders(old, new):
 	frappe.clear_cache()  # the engine remembers which ones are on
 
 
+def close(site, settings):
+	"""Closes a company and waits until nothing is saved there any more, or people would be told that something is
+	saved and it would be gone with the old database."""
+	# No bench_id as in a copy, or jobs that are still running would add others that nobody runs.
+	settings = settings | {"maintenance_mode": 1, "allow_reads_during_maintenance": 0}
+	write_settings(f"{site}/site_config.json", settings)
+	time.sleep(MEMORY)
+	wait_until_idle(site, settings["db_user"])
+	# What has begun and not come to the database yet, such as a slow upload, can't be seen. It still has the old
+	# password. So it ends with an error, and whoever sent it knows.
+	settings["db_password"] = secrets.token_urlsafe(24)
+	write_settings(f"{site}/site_config.json", settings)
+	let_in(settings)
+	wait_until_idle(site, settings["db_user"])
+
+
 def wait_until_idle(site, user):
-	"""A web process remembers for a minute that the company was open. What people and jobs began until then may take
-	longer, and would be lost although they were told that it is saved. Each of them holds a connection."""
-	time.sleep(60)
 	root = database_root()
 	for _ in range(600):
 		connections = root.sql("select 1 from information_schema.processlist where user = %s", user)

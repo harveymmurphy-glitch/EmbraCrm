@@ -72,8 +72,10 @@ def of_deal(deal):
 	customer = client.customer or (not client.is_person and firm_in_erp(client.name))
 	if not customer:
 		# The number of a second "Mary Shaw (2)" doesn't belong on a bill.
-		new = {"doctype": "Customer", "customer_name": re.sub(r" \(\d+\)$", "", client.name)}
-		new["customer_type"] = "Individual" if client.is_person else "Company"
+		plain = re.sub(r" \(\d+\)$", "", client.name)
+		name = plain if frappe.db.exists(ORGANIZATION, plain) else client.name
+		kind = "Individual" if client.is_person else "Company"
+		new = {"doctype": "Customer", "customer_name": name, "customer_type": kind}
 		customer = frappe.get_doc(new).insert(ignore_permissions=True).name
 	if client.customer != customer:
 		client.db_set("customer", customer)
@@ -111,6 +113,7 @@ def on_order(order, method):
 			"Quotation", {"name": ("in", quotes), "crm_deal": ("is", "set")}, pluck="crm_deal"
 		):
 			order.customer = of_deal(frappe.get_doc(DEAL, deal))
+			order.customer_name = frappe.db.get_value("Customer", order.customer, "customer_name")
 
 
 def on_rename(customer, method, old, new, merge=False):

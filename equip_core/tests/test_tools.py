@@ -145,11 +145,17 @@ def save_even_later():
 
 
 @frappe.whitelist()
-def save_slowly():
-	Path("asked").touch()
-	while not os.path.exists("release_request"):
+def save_slowly(until: str):
+	"""A page that takes long has asked the database something by then, a slow upload hasn't."""
+	if until == "release_page":
+		frappe.db.sql("select 1")
+	with open("asked", "a") as asked:
+		asked.write("!")
+	for _ in range(300):
+		if os.path.exists(until):
+			break
 		time.sleep(1)
-	frappe.get_doc({"doctype": "Note", "title": "Saved by a slow request"}).insert(ignore_permissions=True)
+	frappe.get_doc({"doctype": "Note", "title": f"Saved after {until}"}).insert(ignore_permissions=True)
 
 
 def notes():
@@ -256,7 +262,7 @@ def firms():
 
 def add_at_once(site, tool):
 	"""Doesn't wait until everybody has noticed that the company is closed. Nobody works in it here."""
-	with patch.object(company, "wait_until_idle"):
+	with patch.object(company, "MEMORY", 0):
 		company.add_tool(site, tool)
 
 
@@ -424,12 +430,17 @@ class TestTools(UnitTestCase):
 
 	def test_3_the_erp_is_added(self):
 		kept, ann = inside("records", CARE, __name__), web(CARE, "ann")
-		for file in ("release", "release_request"):
+		for file in ("release", "release_page", "release_upload"):
 			self.addCleanup(Path(file).touch)  # or the only worker goes on waiting
 		inside("start_a_long_job", CARE, __name__)
 		with ThreadPoolExecutor() as people:
-			slow = people.submit(call, ann, f"{__name__}.save_slowly")
-			while not (os.path.exists("waiting") and os.path.exists("asked")):
+			page, upload = [
+				people.submit(call, ann, f"{__name__}.save_slowly", until=file)
+				for file in ("release_page", "release_upload")
+			]
+			while not (
+				os.path.exists("waiting") and os.path.exists("asked") and os.path.getsize("asked") == 2
+			):
 				time.sleep(0.5)
 			snapshots = company.snapshots(CARE)
 			process = start("add-tool", CARE, "erp")
@@ -438,9 +449,13 @@ class TestTools(UnitTestCase):
 			self.assertEqual(company.snapshots(CARE), snapshots, "it didn't wait for the job")
 			Path("release").touch()
 			time.sleep(20)
-			self.assertEqual(company.snapshots(CARE), snapshots, "it didn't wait for the request")
-			Path("release_request").touch()
-			slow.result()
+			self.assertEqual(company.snapshots(CARE), snapshots, "it didn't wait for the page")
+			Path("release_page").touch()
+			page.result()
+			while company.snapshots(CARE) == snapshots:
+				time.sleep(0.5)
+			Path("release_upload").touch()
+			self.assertRaises(requests.HTTPError, upload.result)
 		self.assertEqual(finish(process).returncode, 0, process.output[-2000:])
 		self.assertIn("was left out", process.output)  # the deal of "New Customer"
 		self.shows(CARE, 200)
@@ -457,10 +472,8 @@ class TestTools(UnitTestCase):
 		self.assertIsNone(now["emails held back"])
 		self.assertEqual(now["servers that may sign people in"], ["https://nobody.invalid/site/callback"])
 		self.assertEqual(inside("records", CARE, __name__), kept)
-		self.assertLessEqual(
-			{"Saved by a long job", "Saved by the job after it", "Saved by a slow request"},
-			set(inside("notes", CARE, __name__)),
-		)
+		notes = ["Saved after release_page", "Saved by a long job", "Saved by the job after it"]
+		self.assertEqual(sorted(inside("notes", CARE, __name__)), notes)
 		before = company.settings_of(CARE)
 		self.assertIn("has the ERP already", self.works("add-tool", CARE, "erp"))
 		self.assertEqual(company.settings_of(CARE), before)
@@ -691,7 +704,7 @@ class TestBrand(IntegrationTestCase):
 		"""Both kinds: the CRM's and the engine's."""
 		form = {"doctype": "Web Form", "module": "FCRM", "published": 1, "crm_published": 1}
 		# Its author tries to open more than that.
-		form |= {"allowed_embedding_domains": "https://clinic.example.com; script-src *; img-src *"}
+		form |= {"allowed_embedding_domains": "https://clinic.example.com ; script-src * ; img-src *"}
 		field = {"fieldname": "first_name", "fieldtype": "Data", "label": "Your name", "reqd": 1}
 		forms = [
 			frappe.get_doc(
@@ -710,4 +723,5 @@ class TestBrand(IntegrationTestCase):
 			self.assertEqual(answer.status_code, 200)
 			rule = answer.headers["Content-Security-Policy"]
 			self.assertIn("default-src 'self'", rule)
-			self.assertTrue(rule.endswith("frame-ancestors 'self' https://clinic.example.com"), rule)
+			self.assertIn("frame-ancestors 'self' https://clinic.example.com", rule)
+			self.assertEqual(rule.count(";"), 4, rule)
