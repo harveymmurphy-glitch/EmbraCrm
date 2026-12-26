@@ -91,9 +91,31 @@ class Walk:
 			self.wait()
 		self.wait(2)
 
+	def slow_down(self, on=True):
+		line = {"offline": False, "latency": 100, "downloadThroughput": 500_000, "uploadThroughput": 100_000}
+		fast = {"offline": False, "latency": 0, "downloadThroughput": -1, "uploadThroughput": -1}
+		self.page.context.new_cdp_session(self.page).send(
+			"Network.emulateNetworkConditions", line if on else fast
+		)
+
+	def type_everywhere(self):
+		for box in self.form.locator("input:visible:not([type=checkbox]), textarea:visible").all()[:4]:
+			if box.is_editable():
+				box.fill("Secret")
+
+	def click_beside(self):
+		self.page.mouse.click(5, 400)
+		self.wait(0.5)
+		return self.held()
+
 	def close(self):
+		"""The CRM's form for notes only closes with its cross."""
 		self.page.keyboard.press("Escape")
+		self.wait(0.5)
+		if self.page.get_by_role("dialog").count():
+			self.form.get_by_role("button", name="Close").first.click()
 		self.wait()
+		assert not self.page.get_by_role("dialog").count(), "the form is still open"
 
 
 def main():
@@ -102,15 +124,25 @@ def main():
 		walk = Walk(browser.new_page(viewport={"width": 1366, "height": 760}))
 		firm, person = f"Dock {TAG}", {"first_name": "Mary", "last_name": TAG}
 
-		for page in ("deals", "leads", "organizations", "contacts", "tasks", "notes"):
+		for page in ("deals", "leads", "organizations", "contacts", "tasks", "notes", "call-logs"):
 			walk.open(page)
 			fresh = walk.held()
-			for box in walk.form.locator("input:visible:not([type=checkbox]), textarea:visible").all()[:4]:
-				box.fill("Secret") if box.is_editable() else None
+			walk.type_everywhere()
+			if page != "contacts":  # the CRM empties that one itself
+				check(
+					f"{page}: a click beside the form doesn't close it", "Secret" in walk.click_beside(), True
+				)
 			walk.close()
 			walk.open()
 			check(f"{page}: the form holds nothing of one that was given up", walk.held(), fresh)
-			walk.close()
+
+		walk.slow_down()
+		walk.open("deals")
+		walk.type_everywhere()
+		walk.close()
+		walk.open()
+		check("deals on a slow line: the same", walk.held(), ["$ 0.00"])
+		walk.slow_down(False)
 
 		walk.open("deals")
 		fresh = walk.held()

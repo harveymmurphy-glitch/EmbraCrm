@@ -31,7 +31,7 @@ def prepare():
 	ours = Path(__file__).parent
 	save_script(DEAL, "Same name", (ours / "clients.js").read_text())
 	empty = (ours / "empty.js").read_text()
-	for doctype in (DEAL, "CRM Lead", ORGANIZATION, "CRM Task", "FCRM Note"):
+	for doctype in (DEAL, "CRM Lead", ORGANIZATION, "CRM Task", "FCRM Note", "CRM Call Log", "Address"):
 		script = empty.replace("CRMRecord", doctype.replace(" ", "")).replace("CRM Record", doctype)
 		save_script(doctype, f"Empty form: {doctype}", script)
 
