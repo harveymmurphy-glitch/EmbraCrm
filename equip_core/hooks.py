@@ -11,7 +11,10 @@ after_migrate = [
 	"equip_core.clients.prepare",
 ]
 extend_bootinfo = "equip_core.brand.boot"
-extend_doctype_class = {"CRM Lead": "equip_core.clients.Inquiry"}
+extend_doctype_class = {
+	"CRM Lead": "equip_core.clients.Inquiry",
+	"Customer": "equip_core.customers.Account",
+}
 override_whitelisted_methods = {
 	"frappe.apps.get_apps": "equip_core.brand.get_apps",
 	"crm.fcrm.doctype.crm_deal.crm_deal.create_deal": "equip_core.clients.create_deal",
@@ -20,16 +23,14 @@ override_whitelisted_methods = {
 doc_events = {
 	"CRM Deal": {
 		"before_insert": "equip_core.clients.on_new_deal",
-		"on_update": "equip_core.customers.on_deal",
+		"on_update": ["equip_core.customers.on_deal", "equip_core.clients.on_deal"],
 	},
 	"CRM Organization": {
+		"before_rename": "equip_core.customers.on_merge",
 		"after_rename": "equip_core.clients.on_rename",
 		"on_trash": "equip_core.clients.on_trash",
 	},
-	"Customer": {
-		"after_rename": "equip_core.customers.on_rename",
-		"on_trash": "equip_core.customers.on_trash",
-	},
+	"Customer": {"after_rename": "equip_core.customers.on_rename"},
 	"Sales Order": {"before_insert": "equip_core.customers.on_order"},
 	"Web Form": {"validate": "equip_core.clients.on_web_form"},
 }
