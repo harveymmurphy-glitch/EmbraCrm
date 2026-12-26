@@ -816,7 +816,7 @@ class TestBrand(IntegrationTestCase):
 
 	def test_a_migration_renews_the_question(self):
 		script = "CRM Form Script", "Same name", "script"
-		ours = frappe.db.get_value(*script)
+		ours = Path(clients.__file__).with_suffix(".js").read_text()
 		self.assertIn("Is it the same person?", ours)
 		frappe.db.set_value(*script, "old")
 		clients.prepare()
