@@ -1,5 +1,7 @@
 """Whom a deal is about. The CRM shows a deal under its organization, and without one under its number."""
 
+import re
+
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
@@ -66,6 +68,17 @@ def free_name(name):
 	return free
 
 
+def plain(name):
+	"""That number doesn't belong on paper."""
+	without = re.sub(r" \(\d+\)$", "", name)
+	return without if frappe.db.exists(ORGANIZATION, without) else name
+
+
 def belong(contact, client):
 	if not frappe.db.get_value("Contact", contact, "company_name"):
 		frappe.db.set_value("Contact", contact, "company_name", client)
+
+
+def on_rename(client, method, old, new, merge=False):
+	"""A contact holds the name as a mere text, by which the CRM finds a client's contacts."""
+	frappe.db.set_value("Contact", {"company_name": old}, "company_name", new)

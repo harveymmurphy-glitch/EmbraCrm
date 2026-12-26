@@ -19,12 +19,16 @@ doc_events = {
 		"before_insert": "equip_core.clients.find_client",
 		"on_update": "equip_core.customers.on_deal",
 	},
-	"CRM Organization": {"after_insert": "equip_core.clients.note_new"},
+	"CRM Organization": {
+		"after_insert": "equip_core.clients.note_new",
+		"after_rename": "equip_core.clients.on_rename",
+	},
 	"Contact": {"after_insert": "equip_core.clients.note_new"},
 	"Customer": {
 		"after_rename": "equip_core.customers.on_rename",
 		"on_trash": "equip_core.customers.on_trash",
 	},
+	"Quotation": {"validate": "equip_core.customers.on_quote"},
 	"Sales Order": {"before_insert": "equip_core.customers.on_order"},
 }
 get_website_user_home_page = "equip_core.brand.start_page"

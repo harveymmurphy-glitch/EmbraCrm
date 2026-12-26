@@ -199,11 +199,19 @@ def order_before_the_deal_is_won():
 	order = make_sales_order(frappe.db.get_value("Quotation", {"crm_deal": deal}))
 	order.delivery_date = frappe.utils.add_days(frappe.utils.nowdate(), 7)
 	order.insert()
-	return [order.customer, order.customer_name]
+	return [
+		order.customer,
+		order.customer_name,
+		frappe.db.get_value("Quotation", {"crm_deal": deal}, "customer_name"),
+	]
 
 
 def rename_customer():
 	frappe.rename_doc("Customer", "Oak Street Clinic", "Oak Street Clinic LLC")
+
+
+def rename_client():
+	frappe.rename_doc("CRM Organization", "Kite Cargo", "Kite Freight")
 
 
 def delete_customer():
@@ -490,8 +498,8 @@ class TestTools(UnitTestCase):
 		self.win(ann, "0102")
 		self.win(cleo, "0105")
 		[quote] = inside("send_quotes", CARE, __name__).values()
-		customer, title = inside("order_before_the_deal_is_won", CARE, __name__)
-		self.assertEqual(title, "John Smith")
+		customer, *papers = inside("order_before_the_deal_is_won", CARE, __name__)
+		self.assertEqual(papers, ["John Smith"] * 2)
 		self.assertEqual(call(ann, f"{LINK}.check_customer_for_quotation", quotation=quote), customer)
 		self.win(ann, "0103")
 		self.make_deal(ann, "0101", first_name="John", last_name="Smith")  # the first one calls again
@@ -543,6 +551,13 @@ class TestTools(UnitTestCase):
 		self.assertEqual(firms, {"Blue Ox Tools": 0, "Kite Cargo": 1})
 		inside("delete_customer", CARE, __name__)
 		self.assertFalse(self.customers("Blue Ox Tools"))
+
+		# The CRM finds the contacts of a client by the client's name.
+		inside("rename_client", CARE, __name__)
+		contacts = call(
+			ann, "frappe.client.get_list", doctype="Contact", filters={"company_name": "Kite Freight"}
+		)
+		self.assertEqual(len(contacts), 1)
 
 		# A firm that is called like a person.
 		self.make_deal(ann, "0112", first_name="Pat", last_name="Murphy")

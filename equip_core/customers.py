@@ -1,14 +1,12 @@
 """What the CRM and the ERP of one company tell each other. An organization of the CRM and its customer in the ERP
 are tied by a link, not by their names, because names get corrected and two people may share one."""
 
-import re
-
 import click
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.permissions import add_permission, update_permission_property
 
-from equip_core.clients import DEAL, ORGANIZATION, belong, find_client, free_name
+from equip_core.clients import DEAL, ORGANIZATION, belong, find_client, free_name, plain
 
 
 def connect():
@@ -71,11 +69,8 @@ def of_deal(deal):
 	client = frappe.get_doc(ORGANIZATION, deal.organization)
 	customer = client.customer or (not client.is_person and firm_in_erp(client.name))
 	if not customer:
-		# The number of a second "Mary Shaw (2)" doesn't belong on a bill.
-		plain = re.sub(r" \(\d+\)$", "", client.name)
-		name = plain if frappe.db.exists(ORGANIZATION, plain) else client.name
-		kind = "Individual" if client.is_person else "Company"
-		new = {"doctype": "Customer", "customer_name": name, "customer_type": kind}
+		new = {"doctype": "Customer", "customer_name": plain(client.name)}
+		new["customer_type"] = "Individual" if client.is_person else "Company"
 		customer = frappe.get_doc(new).insert(ignore_permissions=True).name
 	if client.customer != customer:
 		client.db_set("customer", customer)
@@ -103,6 +98,11 @@ def both():
 def on_deal(deal, method):
 	if both() and frappe.db.get_value("CRM Deal Status", deal.status, "type") == "Won":
 		of_deal(deal)
+
+
+def on_quote(quote, method):
+	if both() and quote.quotation_to == DEAL and quote.customer_name:
+		quote.customer_name = plain(quote.customer_name)
 
 
 def on_order(order, method):
