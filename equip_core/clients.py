@@ -11,7 +11,7 @@ from pathlib import Path
 import frappe
 from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
-from frappe.utils import escape_html, get_datetime
+from frappe.utils import escape_html
 
 ORGANIZATION, DEAL = "CRM Organization", "CRM Deal"
 
@@ -20,14 +20,28 @@ def prepare():
 	"""Runs when a company gets the CRM and after every migration."""
 	if "crm" not in frappe.get_installed_apps():
 		return
-	field = {"fieldname": "is_person", "label": "Is a person", "fieldtype": "Check"}
-	create_custom_fields({ORGANIZATION: [field]})
-	doctype, name, script = "CRM Form Script", "Same name", Path(__file__).with_suffix(".js").read_text()
-	if frappe.db.exists(doctype, name):
-		frappe.db.set_value(doctype, name, "script", script)
+	person = {"fieldname": "is_person", "label": "Is a person", "fieldtype": "Check"}
+	mark = {
+		"fieldname": "company_by_deal",
+		"label": "Company Name from a deal",
+		"fieldtype": "Data",
+		"hidden": 1,
+	}
+	create_custom_fields({ORGANIZATION: [person], "Contact": [mark]})
+	ours = Path(__file__).parent
+	save_script(DEAL, "Same name", (ours / "clients.js").read_text())
+	empty = (ours / "empty.js").read_text()
+	for doctype in (DEAL, "CRM Lead", ORGANIZATION, "CRM Task", "FCRM Note"):
+		script = empty.replace("CRMRecord", doctype.replace(" ", "")).replace("CRM Record", doctype)
+		save_script(doctype, f"Empty form: {doctype}", script)
+
+
+def save_script(doctype, name, script):
+	if frappe.db.exists("CRM Form Script", name):
+		frappe.db.set_value("CRM Form Script", name, "script", script)
 	else:
-		more = {"dt": DEAL, "view": "Form", "enabled": 1, "is_standard": 1}
-		frappe.get_doc({"doctype": doctype, "name": name, "script": script} | more).insert()
+		more = {"dt": doctype, "view": "Form", "enabled": 1, "is_standard": 1}
+		frappe.get_doc({"doctype": "CRM Form Script", "name": name, "script": script} | more).insert()
 
 
 @frappe.whitelist()
@@ -43,7 +57,15 @@ def question(doc: dict) -> list[str]:
 	"""Whose files a new deal might belong to. The form asks before it saves."""
 	frappe.has_permission(DEAL, "create", throw=True)
 	deal = frappe.get_doc(doc | {"doctype": DEAL})
-	return find_client(deal, chosen_contact(deal)).files
+	chosen = chosen_contact(deal)
+	files = find_client(deal, chosen).files
+	client = file_of(deal.organization)
+	if client and client.is_person and chosen:
+		# The page of a caller opens the form with the client to whom somebody has tied him. This may be another one.
+		who = frappe.db.get_value("Contact", chosen, ["full_name", "company_name"], as_dict=True)
+		if who.company_name == client.name and not same(plain(client.name), who.full_name):
+			files = [client.name]
+	return files
 
 
 def on_new_deal(deal, method):
@@ -51,6 +73,7 @@ def on_new_deal(deal, method):
 	if deal.lead:
 		# As if everything that the lead says had been typed into the form for a new deal.
 		lead = frappe.get_doc("CRM Lead", deal.lead)
+		deal.first_name = words(lead.first_name, lead.middle_name)
 		for field in ("mobile_no", "phone", "email"):
 			deal.set(field, lead.get(field))
 		if not deal.organization:
@@ -59,12 +82,13 @@ def on_new_deal(deal, method):
 	chosen = chosen_contact(deal)
 	deal.organization = open_file(deal, find_client(deal, chosen))
 	if chosen or deal.first_name or deal.last_name or number_of(deal):
-		contact = chosen or save_contact(deal)
+		known = chosen or known_caller(deal)
+		contact = chosen if chosen and not number_of(deal) else save_contact(deal, known)
 		if contact not in [row.contact for row in deal.contacts]:
 			deal.set("contacts", [{"contact": contact, "is_primary": 1}])
-			deal._validate_links()  # copies the contact's name and numbers into the deal
+		deal._validate_links()  # copies the contact's name and numbers into the deal
 	for row in deal.contacts:
-		belong(row.contact, deal.organization)
+		belong(row.contact, deal.organization, by_deal=True)
 
 
 def chosen_contact(deal):
@@ -150,23 +174,22 @@ def known_contacts(deal):
 
 def known_caller(deal):
 	"""Father and son may share a name and a phone. Whoever has a file of his own isn't the one in the other file."""
-	client, names = deal.organization, [words(deal.first_name, deal.last_name)]
+	client, typed = deal.organization, words(deal.first_name, deal.last_name)
 	for contact in sorted(known_contacts(deal), key=lambda contact: contact.company_name != client):
-		own_file = same(plain(contact.company_name), contact.full_name)
-		for_himself = any(same(plain(client), name) for name in (*names, contact.full_name))
-		if contact.company_name == client or not (own_file and for_himself):
+		home = file_of(contact.company_name)
+		for_himself = any(same(plain(client), name) for name in (typed, contact.full_name))
+		if contact.company_name == client or not (home and home.is_person and for_himself):
 			return contact.name
 
 
-def save_contact(deal):
+def save_contact(deal, known):
 	"""The caller's contact with everything that was typed. One who is known keeps what we have and gets the rest."""
-	known = known_caller(deal)
 	contact = frappe.get_doc("Contact", known) if known else frappe.new_doc("Contact")
 	if not known:
 		# Without a name the engine would call him by the name of the client.
 		contact.first_name = words(deal.first_name) or (None if deal.last_name else number_of(deal))
-		contact.update({"last_name": words(deal.last_name), "designation": deal.job_title})
-		contact.update({"salutation": deal.salutation, "gender": deal.gender})
+		contact.update({"salutation": deal.salutation, "gender": deal.gender, "designation": deal.job_title})
+	contact.last_name = contact.last_name or words(deal.last_name)
 	for phone, primary in ((deal.mobile_no, "is_primary_mobile_no"), (deal.phone, "is_primary_phone")):
 		if phone and phone not in [row.phone for row in contact.phone_nos]:
 			first = not any(row.get(primary) for row in contact.phone_nos)
@@ -196,40 +219,50 @@ def plain(name):
 	return re.sub(r" \(\d+\)$", "", name or "")
 
 
-def belong(contact, client):
-	if client and not frappe.db.get_value("Contact", contact, "company_name"):
-		frappe.db.set_value("Contact", contact, "company_name", client)
-
-
-def newcomers(deal, client):
-	"""The contacts that came with this deal and have no other with this client. They move with it."""
-	for row in deal.contacts:
-		others = {"contact": row.contact, "parenttype": DEAL, "parent": ("!=", deal.name)}
-		others = frappe.get_all("CRM Contacts", others, pluck="parent")
-		stays = frappe.db.exists(DEAL, {"name": ("in", others), "organization": client})
-		if not stays and frappe.db.get_value("Contact", row.contact, "creation") >= get_datetime(
-			deal.creation
-		):
-			yield row.contact
+def belong(contact, client, by_deal=False):
+	"""Whoever has no firm yet gets the client, if that is a firm or himself. A deal doesn't tie him to somebody else
+	for whom he calls, or the form for his next deal would open with that one as its client."""
+	file = file_of(client)
+	who = frappe.db.get_value("Contact", contact, ["full_name", "company_name"], as_dict=True)
+	for_another = by_deal and file and file.is_person and not same(plain(client), who.full_name)
+	if file and not who.company_name and not for_another:
+		# The mark tells what a deal has filled in from what somebody has entered.
+		company = {"company_name": client, "company_by_deal": client if by_deal else None}
+		frappe.db.set_value("Contact", contact, company)
 
 
 def on_deal(deal, method):
-	"""Somebody has found out that the deal is about another client."""
-	before = deal.get_doc_before_save()
-	if before and before.organization and before.organization != deal.organization:
-		for contact in newcomers(deal, before.organization):
-			if frappe.db.get_value("Contact", contact, "company_name") == before.organization:
-				frappe.db.set_value("Contact", contact, "company_name", deal.organization)
+	"""Somebody has found out that the deal is about another client. What it has told its people goes with it."""
+	wrong = (deal.get_doc_before_save() or {}).get("organization")
+	if not wrong or wrong == deal.organization:
+		return
+	if not deal.organization:
+		text = _("This needs a client. Choose the right one in the place of {0}.")
+		frappe.throw(text.format(escape_html(wrong)))
+	for contact in only_here(deal, wrong):
+		told = {"name": contact, "company_name": wrong, "company_by_deal": wrong}
+		frappe.db.set_value("Contact", told, {"company_name": None, "company_by_deal": None})
+		belong(contact, deal.organization, by_deal=True)
+
+
+def only_here(deal, client):
+	"""The contacts of the deal who have no other deal with this client."""
+	for row in deal.contacts:
+		others = {"contact": row.contact, "parenttype": DEAL, "parent": ("!=", deal.name)}
+		others = frappe.get_all("CRM Contacts", others, pluck="parent")
+		if not frappe.db.exists(DEAL, {"name": ("in", others), "organization": client}):
+			yield row.contact
 
 
 def on_rename(client, method, old, new, merge=False):
 	"""A contact holds the name as a mere text, by which the CRM finds a client's contacts."""
-	frappe.db.set_value("Contact", {"company_name": old}, "company_name", new)
+	for field in ("company_name", "company_by_deal"):
+		frappe.db.set_value("Contact", {field: old}, field, new)
 
 
 def on_trash(client, method):
 	"""Or they would turn up again with the next client of that name."""
-	frappe.db.set_value("Contact", {"company_name": client.name}, "company_name", None)
+	on_rename(client, method, client.name, None)
 
 
 def on_web_form(form, method):

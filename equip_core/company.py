@@ -94,6 +94,8 @@ def add_tool(site, tool, trade=None):
 			raise ClickException(f"There is no company {site}.")
 		connect(site)
 		if APPS[tool] in frappe.get_installed_apps():
+			if trade:
+				raise ClickException(f"{site} has a CRM already. A trade shapes a new one.")
 			echo(f"{site} has the {tool.upper()} already.")
 			return
 		clashes = name_clashes(APPS[tool])

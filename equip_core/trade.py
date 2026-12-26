@@ -65,14 +65,15 @@ def fill(trade, password):
 
 
 def rename(words, texts):
-	"""Says the trade's words in every text of the CRM. `texts` holds the ones that need more than a new word."""
+	"""Says the trade's words in every text of the CRM. `texts` holds the ones that need more than a new word. Such
+	are sentences into which the CRM puts "deal" or "lead" by itself, after they were translated."""
 	old = re.compile(rf"\b({'|'.join(words)})\b", re.IGNORECASE)
 
 	def new(match):
 		word = words[match[0].lower()]
 		return word[0].upper() + word[1:] if match[0][0].isupper() else word
 
-	for text in {message.id for message in get_catalog("crm") if isinstance(message.id, str)}:
+	for text in {message.id for message in get_catalog("crm") if isinstance(message.id, str)} | set(texts):
 		changed = texts.get(text, old.sub(new, text))
 		if changed != text:
 			row = {

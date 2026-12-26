@@ -5,6 +5,7 @@ import click
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.permissions import add_permission, update_permission_property
+from frappe.utils import now
 
 from equip_core.clients import (
 	DEAL,
@@ -12,7 +13,7 @@ from equip_core.clients import (
 	belong,
 	chosen_contact,
 	find_client,
-	newcomers,
+	only_here,
 	open_file,
 	plain,
 )
@@ -35,7 +36,8 @@ def connect():
 		"fieldtype": "Link",
 		"options": "Customer",
 	}
-	create_custom_fields({ORGANIZATION: [field | {"read_only": 1}]})
+	mark = {"fieldname": "by_deal", "label": "Made by a deal", "fieldtype": "Check", "hidden": 1}
+	create_custom_fields({ORGANIZATION: [field | {"read_only": 1}], "Dynamic Link": [mark]})
 	frappe.get_doc("CRM Settings").update({"enable_frappe_crm_data_synchronization": 1}).save()
 	link = {
 		"enabled": 1,
@@ -96,8 +98,11 @@ def of_deal(deal):
 	for doctype, name in [*(("Contact", row.contact) for row in deal.contacts), ("Address", client.address)]:
 		record = name and frappe.get_doc(doctype, name, for_update=True)
 		if record and not record.has_link("Customer", customer):
-			record.append("links", {"link_doctype": "Customer", "link_name": customer})
-			record.save(ignore_permissions=True)
+			# Saving the contact would look for the customer, and not see the one whom somebody else made just now.
+			link = {"link_doctype": "Customer", "link_name": customer, "by_deal": 1}
+			record.append("links", link).db_insert()
+			# Whoever has the contact open can't save it without the link now.
+			frappe.db.set_value(doctype, name, "modified", now())
 	return customer
 
 
@@ -115,17 +120,17 @@ def both():
 def on_deal(deal, method):
 	if not both():
 		return
-	before = deal.get_doc_before_save()
-	if before and before.organization and before.organization != deal.organization:
+	before = (deal.get_doc_before_save() or {}).get("organization")
+	if before and before != deal.organization:
 		# It was won for the wrong one, or a quote for the wrong customer would follow.
 		wrong, right = (
-			before.erpnext_customer,
-			frappe.db.get_value(ORGANIZATION, deal.organization, "customer"),
+			frappe.db.get_value(ORGANIZATION, name, "customer") for name in (before, deal.organization)
 		)
 		deal.db_set("erpnext_customer", right)
-		for contact in newcomers(deal, before.organization) if wrong else ():
+		for contact in only_here(deal, before) if wrong and wrong != right else ():
 			link = {"parenttype": "Contact", "parent": contact, "link_doctype": "Customer"}
-			frappe.db.delete("Dynamic Link", link | {"link_name": wrong})
+			frappe.db.delete("Dynamic Link", link | {"link_name": wrong, "by_deal": 1})
+			frappe.db.set_value("Contact", contact, "modified", now())
 	if frappe.db.get_value("CRM Deal Status", deal.status, "type") == "Won":
 		of_deal(deal)
 

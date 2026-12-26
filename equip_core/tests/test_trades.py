@@ -3,6 +3,7 @@ The steps of TestAgency are one story and run in order. They take about four min
 
 import json
 import re
+from pathlib import Path
 
 import frappe
 import requests
@@ -73,11 +74,16 @@ class TestPacks(IntegrationTestCase):
 
 	def test_every_name_in_a_pack_exists(self):
 		texts = {message.id for message in get_catalog("crm")}
+		# The engine's list of texts lacks some.
+		pages = Path(frappe.get_app_path("crm")).parent.joinpath("frontend", "src").rglob("*.vue")
+		pages = "".join(page.read_text() for page in pages)
 		for name in commands.TRADES:
 			with self.subTest(name):
 				pack = trade.read(name)
 				records = pack["records"]
-				self.assertLessEqual(set(pack["texts"]), texts)
+				composed = {f"New {doctype.removeprefix('CRM ')}" for doctype in records}
+				unknown = set(pack["texts"]) - texts - composed
+				self.assertEqual({text for text in unknown if f"'{text}'" not in pages}, set())
 				own = {(row["dt"], row["fieldname"]) for row in records["Custom Field"] if "dt" in row}
 				for doctype, field in self.fields_named_in(records):
 					known = frappe.get_meta(doctype).has_field(field) or field in ("_assign", "modified")
@@ -144,6 +150,7 @@ class TestAgency(UnitTestCase):
 			self.refused(reason, "create-company", AGENCY, *name, *more)
 		self.refused("A trade shapes a new CRM", "add-tool", "test.localhost", "erp", "--trade", "home-care")
 		self.works("create-company", AGENCY, *name, "--tool", "crm", "--trade", "home-care")
+		self.refused("has a CRM already", "add-tool", AGENCY, "crm", "--trade", "warehouse")
 		inside("hire", AGENCY, test_tools.__name__)
 		now = self.look()
 		self.assertEqual(now["stages"], STAGES)
@@ -225,8 +232,9 @@ class TestAgency(UnitTestCase):
 		now = self.look()
 		clients = [client for client, _phone in now["requests"][1:]]
 		self.assertEqual(clients, [mary, mary, two, "Ruth Boyle", "Paul Doyle", "Bill Hart"])
-		belongs = [["Tom", mary], ["Dana", two], ["Karen Doyle", "Ruth Boyle"], ["Lisa", "Bill Hart"]]
-		self.assertEqual(now["callers"][1:], belongs)
+		# Nobody belongs to a client for whom he called. His page opens the form for the next request without one.
+		callers = ("Tom", "Dana", "Karen Doyle", "Lisa")
+		self.assertEqual(now["callers"], [["Megan", "Megan"], *([name, None] for name in callers)])
 		self.assertEqual(now["firms"], [])
 
 	def test_5_an_inquiry_from_the_website(self):
@@ -265,6 +273,10 @@ class TestAgency(UnitTestCase):
 		assign = {"doctype": DEAL, "name": name["name"], "assign_to": ["cleo@example.com"]}
 		call(self.ann, "frappe.desk.form.assign_to.add", **assign)
 		self.assertEqual(self.look()["emails"], 0)
+		notices = {"doctype": "CRM Notification", "fields": ["notification_text"]}
+		[notice] = call(web(AGENCY, "cleo"), "frappe.client.get_list", **notices)
+		self.assertIn("Paul Doyle", notice["notification_text"])
+		self.assertFalse(SALES_WORDS.search(notice["notification_text"]))
 
 	def test_9_its_words(self):
 		page = self.ann.get(f"{WEB}/crm").text
@@ -272,6 +284,8 @@ class TestAgency(UnitTestCase):
 			("Deals", "Care requests"),
 			("Organizations", "Clients"),
 			("Won deals", "Care started"),
+			("CRM Lead Source", "Referral source"),
+			("New Lead Source", "New referral source"),
 		):
 			self.assertIn(f"{json.dumps(text)}: {json.dumps(ours)}", page)
 		self.assertEqual(self.look()["menu of the ERP"], "Client")

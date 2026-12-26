@@ -23,7 +23,7 @@ override_whitelisted_methods = {
 doc_events = {
 	"CRM Deal": {
 		"before_insert": "equip_core.clients.on_new_deal",
-		"on_update": ["equip_core.customers.on_deal", "equip_core.clients.on_deal"],
+		"on_update": ["equip_core.clients.on_deal", "equip_core.customers.on_deal"],
 	},
 	"CRM Organization": {
 		"before_rename": "equip_core.customers.on_merge",

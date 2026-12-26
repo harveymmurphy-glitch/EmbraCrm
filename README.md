@@ -27,6 +27,8 @@ Every customer has a company of its own: one database, its own files, its own en
     bench restore-company abc.example.com --replace    when it is there but wrong; the old one is kept in sites/replaced
     bench prove-restore abc.example.com                checks the last backup without touching the company
 
-`--tool` is `crm` or `erp`; give it twice for both. Both open at the company's address: people who may use the CRM start there, everybody else in the ERP.
+`--tool` is `crm` or `erp`; give it twice for both. `--trade home-care` or `--trade warehouse` fits a new CRM to that trade: its stages, forms, lists and words. `--examples` fills a new company with invented people, to show it to others. Both open at the company's address: people who may use the CRM start there, everybody else in the ERP.
+
+`python3 dev/walk.py` walks through the CRM in a real browser, after `dev/test.sh` and after every update of the engine. It needs `pip install playwright` and Google Chrome.
 
 After a restore all email of that company waits: look at its Email Queue, delete what went out already, then press Resume Sending.
