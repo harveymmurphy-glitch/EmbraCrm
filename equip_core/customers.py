@@ -1,14 +1,21 @@
 """What the CRM and the ERP of one company tell each other. An organization of the CRM and its customer in the ERP
 are tied by a link, not by their names, because names get corrected and two people may share one."""
 
-import re
-
 import click
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.permissions import add_permission, update_permission_property
 
-from equip_core.clients import DEAL, ORGANIZATION, belong, find_client, open_file
+from equip_core.clients import (
+	DEAL,
+	ORGANIZATION,
+	belong,
+	chosen_contact,
+	find_client,
+	newcomers,
+	open_file,
+	plain,
+)
 
 
 def connect():
@@ -71,14 +78,14 @@ def of_deal(deal):
 	"""The customer of the deal's organization. It is made if there is none, with the rights of the system: who may
 	win a deal may not always make customers."""
 	if not deal.organization:
-		contact = next((row.contact for row in deal.contacts if row.is_primary), None)
-		deal.db_set("organization", open_file(deal, find_client(deal, contact)))
-	client = frappe.get_doc(ORGANIZATION, deal.organization)
+		deal.db_set("organization", open_file(deal, find_client(deal, chosen_contact(deal))))
+	# One after the other. Somebody may make an order from the quote meanwhile, or win another deal of this client.
+	frappe.db.get_value(DEAL, deal.name, "name", for_update=True)
+	client = frappe.get_doc(ORGANIZATION, deal.organization, for_update=True)
 	customer = client.customer or (not client.is_person and firm_in_erp(client.name))
 	if not customer:
 		# The number of a second "Mary Shaw (2)" doesn't belong on a bill.
-		plain = re.sub(r" \(\d+\)$", "", client.name)
-		name = plain if frappe.db.exists(ORGANIZATION, plain) else client.name
+		name = plain(client.name) if frappe.db.exists(ORGANIZATION, plain(client.name)) else client.name
 		new = {"doctype": "Customer", "customer_name": name}
 		new["customer_type"] = "Individual" if client.is_person else "Company"
 		customer = frappe.get_doc(new).insert(ignore_permissions=True).name
@@ -87,7 +94,7 @@ def of_deal(deal):
 	if deal.erpnext_customer != customer:
 		deal.db_set("erpnext_customer", customer)
 	for doctype, name in [*(("Contact", row.contact) for row in deal.contacts), ("Address", client.address)]:
-		record = name and frappe.get_doc(doctype, name)
+		record = name and frappe.get_doc(doctype, name, for_update=True)
 		if record and not record.has_link("Customer", customer):
 			record.append("links", {"link_doctype": "Customer", "link_name": customer})
 			record.save(ignore_permissions=True)
@@ -106,7 +113,20 @@ def both():
 
 
 def on_deal(deal, method):
-	if both() and frappe.db.get_value("CRM Deal Status", deal.status, "type") == "Won":
+	if not both():
+		return
+	before = deal.get_doc_before_save()
+	if before and before.organization and before.organization != deal.organization:
+		# It was won for the wrong one, or a quote for the wrong customer would follow.
+		wrong, right = (
+			before.erpnext_customer,
+			frappe.db.get_value(ORGANIZATION, deal.organization, "customer"),
+		)
+		deal.db_set("erpnext_customer", right)
+		for contact in newcomers(deal, before.organization) if wrong else ():
+			link = {"parenttype": "Contact", "parent": contact, "link_doctype": "Customer"}
+			frappe.db.delete("Dynamic Link", link | {"link_name": wrong})
+	if frappe.db.get_value("CRM Deal Status", deal.status, "type") == "Won":
 		of_deal(deal)
 
 
@@ -115,10 +135,19 @@ def on_order(order, method):
 	if both() and not order.customer:
 		quotes = [item.prevdoc_docname for item in order.items if item.prevdoc_docname]
 		for deal in frappe.get_all(
-			"Quotation", {"name": ("in", quotes), "crm_deal": ("is", "set")}, pluck="crm_deal"
+			"Quotation", {"name": ("in", quotes), "quotation_to": DEAL}, pluck="party_name"
 		):
 			order.customer = of_deal(frappe.get_doc(DEAL, deal))
 			order.customer_name = frappe.db.get_value("Customer", order.customer, "customer_name")
+
+
+def on_merge(client, method, old, new, merge=False):
+	"""Of two organizations one stays. It keeps the customer that one of them had."""
+	if merge and both():
+		customer = frappe.db.get_value(ORGANIZATION, new, "customer") or client.customer
+		frappe.db.set_value(ORGANIZATION, new, "customer", customer)
+		won = {"organization": ("in", (old, new)), "erpnext_customer": ("is", "set")}
+		frappe.db.set_value(DEAL, won, "erpnext_customer", customer)
 
 
 def on_rename(customer, method, old, new, merge=False):
@@ -127,11 +156,17 @@ def on_rename(customer, method, old, new, merge=False):
 		frappe.db.set_value(DEAL, {"erpnext_customer": old}, "erpnext_customer", new)
 
 
-def on_trash(customer, method):
-	"""Or nobody could delete a customer who was made by mistake."""
-	if both():
-		frappe.db.set_value(ORGANIZATION, {"customer": customer.name}, "customer", None)
-		frappe.db.set_value(DEAL, {"erpnext_customer": customer.name}, "erpnext_customer", None)
+class Account:
+	"""Extends the ERP's customers. One who was made by mistake can be deleted, and the CRM keeps its people."""
+
+	def on_trash(self):
+		if both():
+			frappe.db.set_value(ORGANIZATION, {"customer": self.name}, "customer", None)
+			frappe.db.set_value(DEAL, {"erpnext_customer": self.name}, "erpnext_customer", None)
+			# The engine deletes every contact that is linked with this customer alone, or refuses because of a deal.
+			people = {"parenttype": ("in", ("Contact", "Address")), "link_doctype": "Customer"}
+			frappe.db.delete("Dynamic Link", people | {"link_name": self.name})
+		super().on_trash()
 
 
 @frappe.whitelist()
@@ -139,7 +174,9 @@ def of_quotation(quotation: str) -> str | None:
 	"""The page of a new order asks for the customer behind the quote."""
 	quote = frappe.get_doc("Quotation", quotation)
 	quote.check_permission("read")
-	if quote.crm_deal:
-		deal = frappe.get_doc(DEAL, quote.crm_deal)
+	if quote.quotation_to == "Customer":
+		return quote.party_name
+	if quote.quotation_to == DEAL:
+		deal = frappe.get_doc(DEAL, quote.party_name)
 		deal.check_permission("read")
 		return of_deal(deal)

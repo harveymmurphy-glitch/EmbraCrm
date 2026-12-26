@@ -30,6 +30,7 @@ WHERE = ("--time-zone", "America/Chicago")
 MAKERS = re.compile("frappe|erpnext", re.I)
 LINK = "crm.fcrm.doctype.erpnext_crm_settings.erpnext_crm_settings"
 CREATE_DEAL = "crm.fcrm.doctype.crm_deal.crm_deal.create_deal"
+CONVERT = "crm.fcrm.doctype.crm_lead.crm_lead.convert_to_deal"
 OPEN = {"status": "Qualification", "deal_owner": "ann@example.com"}
 STAFF = {"ann": "Sales User", "cleo": "Sales Manager", "omar": "System Manager", "bob": "Accounts User"}
 
@@ -217,8 +218,22 @@ def rename_client():
 	frappe.rename_doc("CRM Organization", "Kite Cargo", "Kite Freight")
 
 
-def delete_customer():
-	frappe.delete_doc("Customer", "Blue Ox Tools")
+def delete_customers():
+	for name in ("Blue Ox Tools", "Early Bird"):
+		frappe.delete_doc("Customer", name)
+
+
+def order_from_a_copy():
+	"""The customer of the order, and whom the copied quote names. The copy still says from which deal it came."""
+	from erpnext.selling.doctype.quotation.quotation import make_sales_order
+
+	quote = frappe.get_doc("Quotation", {"quotation_to": "CRM Deal", "docstatus": 1})
+	other = {"status": "Won", "organization": "Oak Street Clinic", "name": ("!=", quote.party_name)}
+	copy = frappe.copy_doc(quote).update({"party_name": frappe.db.get_value("CRM Deal", other)})
+	copy.insert().submit()
+	order = make_sales_order(copy.name)
+	order.delivery_date = frappe.utils.add_days(frappe.utils.nowdate(), 7)
+	return [order.insert().customer, frappe.db.get_value("CRM Organization", "Oak Street Clinic", "customer")]
 
 
 def items():
@@ -449,6 +464,23 @@ class TestTools(UnitTestCase):
 		both = [OPEN | {"doctype": "CRM Deal"} | deal for deal in both]
 		self.asked(taken, call, ann, "frappe.client.insert_many", docs=both)
 
+		# Whoever is known keeps what we have and gets the rest: the son, not the father, and Mary from her inquiry.
+		son = {"first_name": "Jim", "last_name": "Carver", "mobile_no": phone, "email": "son@example.com"}
+		son = call(ann, CREATE_DEAL, doc=OPEN | son | {"organization": "Jim Carver (2)"})
+		contact = self.caller(ann, son)
+		self.assertEqual([contact["company_name"], len(contact["email_ids"])], ["Jim Carver (2)", 2])
+		wrote = {"first_name": "Mary", "mobile_no": phone, "email": "mary@example.com"}
+		lead = {"doctype": "CRM Lead", "lead_owner": "ann@example.com"} | wrote
+		lead = call(ann, "frappe.client.insert", doc=lead)
+		more = {"lead": lead["name"], "existing_organization": mary, "deal": {"status": OPEN["status"]}}
+		contact = self.caller(ann, call(ann, CONVERT, **more))
+		self.assertEqual([contact["full_name"], len(contact["email_ids"])], [mary, 2])
+		lead = call(ann, "frappe.client.get", doctype="CRM Lead", name=lead["name"])
+		self.assertEqual(lead["email"], "mary@example.com")
+		self.make_deal(ann, "0123", first_name="Nora")
+		dunn = self.make_deal(ann, "0123", first_name="Nora", last_name="Dunn", **else_)
+		self.assertEqual(dunn[:2], ["Nora Dunn"] * 2)
+
 		# A number says nothing about who it is. A colleague of the nurse calls from the clinic's phone.
 		number = "+1 312 555 0122"
 		self.assertEqual(
@@ -464,8 +496,13 @@ class TestTools(UnitTestCase):
 		self.assertEqual(self.convert(ann, **zoe), ["Zoe", "Zoe", "+1 312 555 0130"])
 		self.asked(taken, self.convert, ann, first_name="Jim", last_name="Carver", mobile_no=phone)
 		self.asked(taken, self.convert, ann, first_name="Dan", organization=" Mary  Carver")
+		self.asked(taken, self.convert, ann, salutation="Mrs", first_name="Mary", last_name="Carver")
 		chosen = {"existing_organization": mary}
-		self.assertEqual(self.convert(ann, chosen, first_name="Dan", organization=mary)[:2], [mary, "Dan"])
+		self.assertEqual(
+			self.convert(ann, chosen, first_name="Dan", organization="M. Carver")[:2], [mary, "Dan"]
+		)
+		belongs = {"doctype": "Contact", "filters": {"full_name": "Dan"}, "fieldname": "company_name"}
+		self.assertEqual(call(ann, "frappe.client.get_value", **belongs), {"company_name": mary})
 		dan = {"existing_contact": "Dan", "existing_organization": jim}
 		self.assertEqual(self.convert(ann, dan, first_name="Daniel")[:2], [jim, "Dan"])
 
@@ -484,9 +521,13 @@ class TestTools(UnitTestCase):
 	def convert(self, browser, chosen=None, **who):
 		lead = {"doctype": "CRM Lead", "lead_owner": "ann@example.com"} | who
 		lead = call(browser, "frappe.client.insert", doc=lead)["name"]
-		convert = "crm.fcrm.doctype.crm_lead.crm_lead.convert_to_deal"
 		deal = {"status": OPEN["status"]}
-		return self.people_of(browser, call(browser, convert, lead=lead, deal=deal, **(chosen or {})))
+		return self.people_of(browser, call(browser, CONVERT, lead=lead, deal=deal, **(chosen or {})))
+
+	def caller(self, browser, deal):
+		deal = call(browser, "frappe.client.get", doctype="CRM Deal", name=deal)
+		[caller] = deal["contacts"]
+		return call(browser, "frappe.client.get", doctype="Contact", name=caller["contact"])
 
 	def test_2_a_failure_or_a_kill_changes_nothing(self):
 		settings, kept = company.settings_of(CARE), inside("records", CARE, __name__)
@@ -633,12 +674,37 @@ class TestTools(UnitTestCase):
 		self.make_deal(ann, "0110", first_name="Kim", organization_name="Blue Ox Tools")
 		self.make_deal(ann, "0111", first_name="Lee", organization_name="Kite Cargo")
 		self.win(ann, "0110")
-		for field, value in (("status", "Qualification"), ("organization", "Kite Cargo"), ("status", "Won")):
-			call(ann, "frappe.client.set_value", **self.deal(ann, "0110"), fieldname=field, value=value)
-		firms = {name: deals for name, _kind, _phones, deals in self.customers("Blue Ox Tools", "Kite Cargo")}
-		self.assertEqual(firms, {"Blue Ox Tools": 0, "Kite Cargo": 1})
-		inside("delete_customer", CARE, __name__)
-		self.assertFalse(self.customers("Blue Ox Tools"))
+		deal = self.deal(ann, "0110")
+		for field, value in (("status", "Qualification"), ("organization", "Kite Cargo")):
+			call(ann, "frappe.client.set_value", **deal, fieldname=field, value=value)
+		# A quote goes to the right one now, and Kim is nobody's contact at the wrong one.
+		url = call(ann, f"{LINK}.get_quotation_url", crm_deal=deal["name"])
+		self.assertIn("quotation_to=CRM+Deal", url)
+		self.assertEqual(self.customers("Blue Ox Tools"), [["Blue Ox Tools", "Company", [], 0]])
+		self.assertEqual(self.caller(ann, deal["name"])["company_name"], "Kite Cargo")
+		self.win(ann, "0110")
+		found = self.customers("Blue Ox Tools", "Kite Cargo")
+		self.assertEqual([[row[0], row[3]] for row in found], [["Blue Ox Tools", 0], ["Kite Cargo", 1]])
+
+		# Won too early. The customer goes, the deal and its caller stay.
+		self.make_deal(ann, "0119", first_name="Uma", organization_name="Early Bird")
+		self.win(ann, "0119")
+		early = self.deal(ann, "0119")
+		call(ann, "frappe.client.set_value", **early, fieldname="status", value="Qualification")
+		inside("delete_customers", CARE, __name__)
+		self.assertFalse(self.customers("Blue Ox Tools", "Early Bird"))
+		self.assertEqual(self.caller(ann, early["name"])["mobile_no"], "+1 312 555 0119")
+
+		# A copy of a quote goes to whom it says, and two organizations that become one keep the customer.
+		self.assertEqual(*inside("order_from_a_copy", CARE, __name__))
+		names = {"old_name": "Kite Cargo", "new_name": "Early Bird", "merge": True}
+		call(ann, "frappe.client.rename_doc", doctype="CRM Organization", **names)
+		self.win(ann, "0119")
+		self.assertEqual(
+			[[row[0], row[3]] for row in self.customers("Kite Cargo", "Early Bird")], [["Kite Cargo", 2]]
+		)
+		names = {"old_name": "Early Bird", "new_name": "Kite Cargo"}
+		call(ann, "frappe.client.rename_doc", doctype="CRM Organization", **names)
 
 		# The bookkeeper has entered a firm and a person meanwhile. Only the firm is found by its name.
 		inside("enter_customers", CARE, __name__)
@@ -656,7 +722,7 @@ class TestTools(UnitTestCase):
 		contacts = call(
 			ann, "frappe.client.get_list", doctype="Contact", filters={"company_name": "Kite Freight"}
 		)
-		self.assertEqual(len(contacts), 1)
+		self.assertEqual(len(contacts), 3)
 
 		# A firm that is called like a person, and a second person of that name. Bills don't carry the number.
 		pat, taken = {"first_name": "Pat", "last_name": "Murphy"}, "is in your files already"
