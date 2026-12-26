@@ -1,0 +1,732 @@
+{
+	"words": {"an organization": "a company", "organizations": "companies", "organization": "company"},
+	"texts": {
+		"Choose Existing Contact": "We know the contact already",
+		"Choose Existing Organization": "We know the company already",
+		"Create Deal": "New deal",
+		"Kanban Settings": "Board settings",
+		"Kanban settings": "Board settings",
+		"Public Views": "Shared lists",
+		"Choose Existing": "We know them already"
+	},
+	"instead": ["CRM Deal Status", "CRM Global Settings", "CRM Lead Source", "CRM Lost Reason"],
+	"records": {
+		"CRM Deal Status": [
+			{"position": 1, "deal_status": "New inquiry", "type": "Open", "color": "blue", "probability": 10},
+			{"position": 2, "deal_status": "Needs known", "type": "Ongoing", "color": "gray", "probability": 25},
+			{"position": 3, "deal_status": "Warehouse tour", "type": "Ongoing", "color": "orange", "probability": 45},
+			{"position": 4, "deal_status": "Rate quote sent", "type": "Ongoing", "color": "amber", "probability": 60},
+			{"position": 5, "deal_status": "Contract review", "type": "Ongoing", "color": "yellow", "probability": 85},
+			{"position": 6, "deal_status": "Won", "type": "Won", "color": "green", "probability": 100},
+			{"position": 7, "deal_status": "Lost", "type": "Lost", "color": "red", "probability": 0}
+		],
+		"CRM Lead Source": [
+			{"source_name": "Referral"},
+			{"source_name": "Website"},
+			{"source_name": "Broker"},
+			{"source_name": "Trade show"},
+			{"source_name": "Phone call"},
+			{"source_name": "Other"}
+		],
+		"CRM Lost Reason": [
+			{"lost_reason": "Rate too high"},
+			{"lost_reason": "No space at that date"},
+			{"lost_reason": "Chose another warehouse"},
+			{"lost_reason": "Project stopped"},
+			{"lost_reason": "Wrong kind of goods"}
+		],
+		"Custom DocPerm": [
+			{
+				"parent": "CRM Lead Source",
+				"parenttype": "DocType",
+				"parentfield": "permissions",
+				"role": "System Manager",
+				"read": 1,
+				"write": 1,
+				"create": 1,
+				"delete": 1,
+				"report": 1,
+				"export": 1,
+				"print": 1,
+				"email": 1,
+				"share": 1
+			},
+			{
+				"parent": "CRM Lead Source",
+				"parenttype": "DocType",
+				"parentfield": "permissions",
+				"role": "Sales Manager",
+				"read": 1,
+				"write": 1,
+				"create": 1,
+				"delete": 1,
+				"report": 1,
+				"export": 1,
+				"print": 1,
+				"email": 1,
+				"share": 1
+			},
+			{
+				"parent": "CRM Lead Source",
+				"parenttype": "DocType",
+				"parentfield": "permissions",
+				"role": "Sales User",
+				"read": 1,
+				"create": 1
+			}
+		],
+		"Custom Field": [
+			{
+				"dt": "CRM Deal",
+				"fieldname": "storage",
+				"label": "Storage",
+				"fieldtype": "Select",
+				"options": "\nDry\nChilled\nFrozen\nHazardous"
+			},
+			{
+				"dt": "CRM Deal",
+				"fieldname": "pallet_positions",
+				"label": "Pallet positions",
+				"fieldtype": "Int",
+				"non_negative": 1
+			},
+			{"dt": "CRM Deal", "fieldname": "orders_a_day", "label": "Orders a day", "fieldtype": "Int", "non_negative": 1},
+			{"dt": "CRM Deal", "fieldname": "start_wanted", "label": "Start wanted", "fieldtype": "Date"},
+			{"dt": "CRM Deal", "fieldname": "contract_months", "label": "Contract months", "fieldtype": "Int", "non_negative": 1},
+			{
+				"dt": "CRM Deal",
+				"fieldname": "their_system",
+				"label": "Link to their system",
+				"fieldtype": "Select",
+				"options": "\nNone\nEDI\nShopify\nAmazon\nOther"
+			}
+		],
+		"Property Setter": [
+			{
+				"doctype_or_field": "DocField",
+				"doc_type": "CRM Deal",
+				"field_name": "organization",
+				"property": "label",
+				"value": "Company"
+			},
+			{
+				"doctype_or_field": "DocField",
+				"doc_type": "CRM Deal",
+				"field_name": "organization_name",
+				"property": "label",
+				"value": "Name"
+			},
+			{
+				"doctype_or_field": "DocField",
+				"doc_type": "CRM Lead",
+				"field_name": "organization",
+				"property": "label",
+				"value": "Company"
+			},
+			{
+				"doctype_or_field": "DocField",
+				"doc_type": "CRM Deal",
+				"field_name": "mobile_no",
+				"property": "label",
+				"value": "Phone"
+			},
+			{"doctype_or_field": "DocField", "doc_type": "CRM Deal", "field_name": "email", "property": "label", "value": "Email"},
+			{
+				"doctype_or_field": "DocField",
+				"doc_type": "CRM Deal",
+				"field_name": "source",
+				"property": "label",
+				"value": "How they found us"
+			},
+			{
+				"doctype_or_field": "DocField",
+				"doc_type": "CRM Deal",
+				"field_name": "deal_owner",
+				"property": "label",
+				"value": "Salesperson"
+			},
+			{
+				"doctype_or_field": "DocField",
+				"doc_type": "CRM Deal",
+				"field_name": "deal_value",
+				"property": "label",
+				"value": "Worth a year"
+			},
+			{
+				"doctype_or_field": "DocField",
+				"doc_type": "CRM Deal",
+				"field_name": "next_step",
+				"property": "label",
+				"value": "Next step"
+			},
+			{
+				"doctype_or_field": "DocField",
+				"doc_type": "CRM Lead",
+				"field_name": "source",
+				"property": "label",
+				"value": "How they found us"
+			},
+			{
+				"doctype_or_field": "DocField",
+				"doc_type": "CRM Lead",
+				"field_name": "lead_owner",
+				"property": "label",
+				"value": "Salesperson"
+			},
+			{
+				"doctype_or_field": "DocField",
+				"doc_type": "CRM Lead",
+				"field_name": "mobile_no",
+				"property": "label",
+				"value": "Phone"
+			},
+			{
+				"doctype_or_field": "DocField",
+				"doc_type": "CRM Organization",
+				"field_name": "organization_name",
+				"property": "label",
+				"value": "Name"
+			}
+		],
+		"CRM Fields Layout": [
+			{
+				"name": "CRM Deal-Quick Entry",
+				"layout": [
+					{
+						"name": "organization_section",
+						"label": "Which company?",
+						"hidden": true,
+						"editable": false,
+						"columns": [
+							{"name": "organization_section_1", "fields": ["organization"]},
+							{"name": "organization_section_2", "fields": []}
+						]
+					},
+					{
+						"name": "organization_details_section",
+						"label": "Which company?",
+						"editable": false,
+						"columns": [
+							{"name": "organization_details_section_1", "fields": ["organization_name"]},
+							{"name": "organization_details_section_2", "fields": []}
+						]
+					},
+					{
+						"name": "contact_section",
+						"label": "Who is our contact?",
+						"hidden": true,
+						"editable": false,
+						"columns": [{"name": "contact_section_1", "fields": ["contact"]}, {"name": "contact_section_2", "fields": []}]
+					},
+					{
+						"name": "contact_details_section",
+						"label": "Who is our contact?",
+						"editable": false,
+						"columns": [
+							{"name": "contact_details_section_1", "fields": ["first_name", "mobile_no"]},
+							{"name": "contact_details_section_2", "fields": ["last_name", "email"]}
+						]
+					},
+					{
+						"name": "need_section",
+						"label": "What do they need?",
+						"columns": [
+							{"name": "need_section_1", "fields": ["storage", "pallet_positions", "orders_a_day"]},
+							{"name": "need_section_2", "fields": ["start_wanted", "contract_months", "their_system"]}
+						]
+					},
+					{
+						"name": "source_section",
+						"hideBorder": true,
+						"columns": [
+							{"name": "source_section_1", "fields": ["source"]},
+							{"name": "source_section_2", "fields": ["next_step"]}
+						]
+					}
+				]
+			},
+			{
+				"name": "CRM Deal-Side Panel",
+				"layout": [
+					{"name": "contacts_section", "label": "Contacts", "opened": true, "editable": false, "contacts": []},
+					{
+						"name": "need_section",
+						"label": "What they need",
+						"opened": true,
+						"columns": [
+							{
+								"name": "need_section_1",
+								"fields": [
+									"organization",
+									"storage",
+									"pallet_positions",
+									"orders_a_day",
+									"start_wanted",
+									"contract_months",
+									"their_system"
+								]
+							}
+						]
+					},
+					{
+						"name": "next_section",
+						"label": "Next",
+						"opened": true,
+						"columns": [{"name": "next_section_1", "fields": ["next_step", "source", "deal_value", "deal_owner"]}]
+					}
+				]
+			},
+			{
+				"name": "CRM Deal-Data Fields",
+				"layout": [
+					{
+						"name": "need_section",
+						"label": "What they need",
+						"opened": true,
+						"columns": [
+							{"name": "need_section_1", "fields": ["organization", "storage", "pallet_positions", "orders_a_day"]},
+							{"name": "need_section_2", "fields": ["start_wanted", "contract_months", "their_system"]}
+						]
+					},
+					{
+						"name": "next_section",
+						"label": "Next",
+						"opened": true,
+						"columns": [
+							{"name": "next_section_1", "fields": ["next_step", "deal_owner"]},
+							{"name": "next_section_2", "fields": ["source", "deal_value", "closed_date"]}
+						]
+					}
+				]
+			},
+			{
+				"name": "CRM Lead-Quick Entry",
+				"layout": [
+					{
+						"name": "person_section",
+						"columns": [
+							{"name": "person_section_1", "fields": ["first_name", "mobile_no", "organization", "source"]},
+							{"name": "person_section_2", "fields": ["last_name", "email", "lead_owner"]}
+						]
+					}
+				]
+			},
+			{
+				"name": "CRM Lead-Side Panel",
+				"layout": [
+					{
+						"name": "person_section",
+						"label": "Who wrote to us",
+						"opened": true,
+						"columns": [
+							{
+								"name": "person_section_1",
+								"fields": ["first_name", "last_name", "mobile_no", "email", "organization", "source", "lead_owner"]
+							}
+						]
+					}
+				]
+			},
+			{
+				"name": "CRM Lead-Data Fields",
+				"layout": [
+					{
+						"name": "person_section",
+						"label": "Who wrote to us",
+						"opened": true,
+						"columns": [
+							{"name": "person_section_1", "fields": ["first_name", "mobile_no", "organization", "source"]},
+							{"name": "person_section_2", "fields": ["last_name", "email", "lead_owner"]}
+						]
+					}
+				]
+			},
+			{
+				"name": "CRM Organization-Quick Entry",
+				"layout": [
+					{
+						"name": "company_section",
+						"columns": [
+							{"name": "company_section_1", "fields": ["organization_name"]},
+							{"name": "company_section_2", "fields": ["address"]}
+						]
+					}
+				]
+			},
+			{
+				"name": "CRM Organization-Side Panel",
+				"layout": [
+					{
+						"name": "company_section",
+						"label": "Details",
+						"opened": true,
+						"columns": [{"name": "company_section_1", "fields": ["organization_name", "address"]}]
+					}
+				]
+			},
+			{
+				"name": "Contact-Quick Entry",
+				"layout": [
+					{
+						"name": "person_section",
+						"columns": [
+							{"name": "person_section_1", "fields": ["first_name", "mobile_no", "company_name"]},
+							{"name": "person_section_2", "fields": ["last_name", "email_id", "designation"]}
+						]
+					}
+				]
+			},
+			{
+				"name": "Contact-Side Panel",
+				"layout": [
+					{
+						"name": "person_section",
+						"label": "Details",
+						"opened": true,
+						"columns": [
+							{
+								"name": "person_section_1",
+								"fields": ["first_name", "last_name", "mobile_no", "email_id", "company_name", "designation", "address"]
+							}
+						]
+					}
+				]
+			}
+		],
+		"CRM View Settings": [
+			{
+				"public": 1,
+				"user": "",
+				"filters": {},
+				"rows": [],
+				"label": "Board",
+				"dt": "CRM Deal",
+				"type": "kanban",
+				"route_name": "Deals",
+				"title_field": "organization",
+				"column_field": "status",
+				"kanban_fields": ["storage", "mobile_no", "next_step"],
+				"kanban_columns": [
+					{"name": "New inquiry", "color": "blue"},
+					{"name": "Needs known", "color": "gray"},
+					{"name": "Warehouse tour", "color": "orange"},
+					{"name": "Rate quote sent", "color": "amber"},
+					{"name": "Contract review", "color": "yellow"},
+					{"name": "Won", "color": "green"},
+					{"name": "Lost", "color": "red"}
+				],
+				"order_by": "creation asc"
+			},
+			{
+				"public": 1,
+				"user": "",
+				"filters": {},
+				"rows": [],
+				"label": "All deals",
+				"dt": "CRM Deal",
+				"type": "list",
+				"route_name": "Deals",
+				"order_by": "modified desc",
+				"columns": [
+					{"label": "Company", "type": "Link", "key": "organization", "width": "14rem", "options": "CRM Organization"},
+					{"label": "Status", "type": "Link", "key": "status", "width": "11rem", "options": "CRM Deal Status"},
+					{"label": "Pallet positions", "type": "Int", "key": "pallet_positions", "width": "9rem"},
+					{"label": "Storage", "type": "Select", "key": "storage", "width": "8rem"},
+					{"label": "Start wanted", "type": "Date", "key": "start_wanted", "width": "8rem"},
+					{"label": "Worth a year", "type": "Currency", "key": "deal_value", "width": "9rem"},
+					{"label": "Phone", "type": "Data", "key": "mobile_no", "width": "10rem"},
+					{"label": "Assigned To", "type": "Text", "key": "_assign", "width": "8rem"},
+					{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"}
+				]
+			},
+			{
+				"public": 1,
+				"user": "",
+				"filters": {},
+				"rows": [],
+				"label": "By source",
+				"dt": "CRM Deal",
+				"type": "group_by",
+				"route_name": "Deals",
+				"group_by_field": "source",
+				"order_by": "modified desc",
+				"columns": [
+					{"label": "Company", "type": "Link", "key": "organization", "width": "14rem", "options": "CRM Organization"},
+					{"label": "Status", "type": "Link", "key": "status", "width": "11rem", "options": "CRM Deal Status"},
+					{"label": "Storage", "type": "Select", "key": "storage", "width": "8rem"},
+					{"label": "Start wanted", "type": "Date", "key": "start_wanted", "width": "8rem"},
+					{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"}
+				]
+			},
+			{
+				"public": 1,
+				"user": "",
+				"filters": {},
+				"rows": [],
+				"label": "All companies",
+				"dt": "CRM Organization",
+				"type": "list",
+				"route_name": "Organizations",
+				"order_by": "modified desc",
+				"columns": [
+					{"label": "Name", "type": "Data", "key": "organization_name", "width": "17rem"},
+					{"label": "Address", "type": "Link", "key": "address", "width": "17rem", "options": "Address"},
+					{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"}
+				]
+			}
+		],
+		"CRM Global Settings": [
+			{"dt": "CRM Deal", "type": "Quick Filters", "json": ["organization", "storage", "source", "deal_owner"]},
+			{"dt": "CRM Lead", "type": "Quick Filters", "json": ["lead_name", "mobile_no", "source", "status"]},
+			{"dt": "CRM Organization", "type": "Quick Filters", "json": ["organization_name"]},
+			{"dt": "Contact", "type": "Quick Filters", "json": ["full_name", "mobile_no", "company_name"]},
+			{"dt": "CRM Task", "type": "Quick Filters", "json": ["title", "assigned_to", "status", "due_date"]},
+			{"dt": "CRM Call Log", "type": "Quick Filters", "json": ["type", "status", "from", "to"]},
+			{"dt": "Data Import", "type": "Quick Filters", "json": ["name", "reference_doctype", "status"]}
+		],
+		"CRM Dashboard": [
+			{
+				"title": "Home - Agent Default",
+				"layout": [
+					{"name": "tasks", "config": {}, "layout": {"x": 0, "y": 0, "w": 13, "h": 8, "i": "tasks"}},
+					{
+						"name": "no_next_step",
+						"config": {"doctype": "Deal"},
+						"layout": {"x": 13, "y": 0, "w": 7, "h": 8, "i": "no_next_step"}
+					}
+				]
+			},
+			{
+				"title": "Home - Manager Default",
+				"layout": [
+					{"name": "team_overview", "config": {}, "layout": {"x": 0, "y": 0, "w": 20, "h": 10, "i": "team_overview"}},
+					{
+						"name": "overdue_and_unassigned",
+						"config": {},
+						"layout": {"x": 0, "y": 10, "w": 12, "h": 8, "i": "overdue_and_unassigned"}
+					},
+					{
+						"name": "no_next_step",
+						"config": {"doctype": "Deal"},
+						"layout": {"x": 12, "y": 10, "w": 8, "h": 8, "i": "no_next_step"}
+					}
+				]
+			},
+			{
+				"name": "Manager Dashboard",
+				"layout": [
+					{
+						"name": "ongoing_deals",
+						"type": "number_chart",
+						"tooltip": "Deals still open",
+						"layout": {"x": 0, "y": 0, "w": 5, "h": 3, "i": "ongoing_deals"}
+					},
+					{
+						"name": "won_deals",
+						"type": "number_chart",
+						"tooltip": "Deals won",
+						"layout": {"x": 5, "y": 0, "w": 5, "h": 3, "i": "won_deals"}
+					},
+					{
+						"name": "average_time_to_close_a_deal",
+						"type": "number_chart",
+						"tooltip": "From the first inquiry to the contract",
+						"layout": {"x": 10, "y": 0, "w": 5, "h": 3, "i": "average_time_to_close_a_deal"}
+					},
+					{
+						"name": "average_won_deal_value",
+						"type": "number_chart",
+						"tooltip": "What a new contract is worth a year",
+						"layout": {"x": 15, "y": 0, "w": 5, "h": 3, "i": "average_won_deal_value"}
+					},
+					{
+						"name": "deals_by_source",
+						"type": "donut_chart",
+						"layout": {"x": 0, "y": 3, "w": 10, "h": 9, "i": "deals_by_source"}
+					},
+					{
+						"name": "deals_by_stage_donut",
+						"type": "donut_chart",
+						"layout": {"x": 10, "y": 3, "w": 10, "h": 9, "i": "deals_by_stage_donut"}
+					},
+					{
+						"name": "lost_deal_reasons",
+						"type": "axis_chart",
+						"layout": {"x": 0, "y": 12, "w": 10, "h": 9, "i": "lost_deal_reasons"}
+					},
+					{
+						"name": "deals_by_salesperson",
+						"type": "axis_chart",
+						"layout": {"x": 10, "y": 12, "w": 10, "h": 9, "i": "deals_by_salesperson"}
+					}
+				]
+			}
+		]
+	},
+	"examples": {
+		"staff": [
+			{"email": "ann@example.com", "first_name": "Ann", "last_name": "Walker", "roles": [{"role": "Sales User"}]},
+			{
+				"email": "omar@example.com",
+				"first_name": "Omar",
+				"last_name": "Haddad",
+				"roles": [{"role": "Sales User"}, {"role": "Sales Manager"}]
+			}
+		],
+		"sources": [],
+		"calls": [
+			{
+				"organization_name": "Northfield Snacks",
+				"first_name": "Dana",
+				"last_name": "Reyes",
+				"mobile_no": "+1 312 555 0121",
+				"email": "dana.reyes@example.com",
+				"status": "New inquiry",
+				"deal_value": 9600,
+				"pallet_positions": 400,
+				"storage": "Dry",
+				"orders_a_day": 60,
+				"contract_months": 12,
+				"their_system": "None",
+				"source": "Website",
+				"start_wanted": 30,
+				"next_step": "Call Dana back and ask for the volumes",
+				"deal_owner": "ann@example.com",
+				"task": [0, "Call Dana back and ask for the volumes"]
+			},
+			{
+				"organization_name": "Tidewater Lamps",
+				"first_name": "Chris",
+				"last_name": "Boone",
+				"mobile_no": "+1 312 555 0122",
+				"email": "chris.boone@example.com",
+				"status": "New inquiry",
+				"deal_value": 14400,
+				"pallet_positions": 650,
+				"storage": "Dry",
+				"orders_a_day": 140,
+				"contract_months": 24,
+				"their_system": "Shopify",
+				"source": "Referral",
+				"start_wanted": 45,
+				"next_step": "Send the intake form",
+				"deal_owner": "ann@example.com",
+				"task": [1, "Send the intake form"]
+			},
+			{
+				"organization_name": "Alpine Dairy Goods",
+				"first_name": "Priya",
+				"last_name": "Nair",
+				"mobile_no": "+1 312 555 0123",
+				"email": "priya.nair@example.com",
+				"status": "Needs known",
+				"deal_value": 48000,
+				"pallet_positions": 1200,
+				"storage": "Chilled",
+				"orders_a_day": 35,
+				"contract_months": 24,
+				"their_system": "EDI",
+				"source": "Broker",
+				"start_wanted": 60,
+				"next_step": "Book a tour of the cold hall",
+				"deal_owner": "ann@example.com",
+				"task": [1, "Book a tour of the cold hall"]
+			},
+			{
+				"organization_name": "Cedar Toys",
+				"first_name": "Marcus",
+				"last_name": "Hill",
+				"mobile_no": "+1 312 555 0124",
+				"email": "marcus.hill@example.com",
+				"status": "Warehouse tour",
+				"deal_value": 31200,
+				"pallet_positions": 900,
+				"storage": "Dry",
+				"orders_a_day": 420,
+				"contract_months": 12,
+				"their_system": "Shopify",
+				"source": "Trade show",
+				"start_wanted": 25,
+				"next_step": "Tour at 10:00 AM",
+				"deal_owner": "ann@example.com",
+				"task": [2, "Tour at 10:00 AM"]
+			},
+			{
+				"organization_name": "Blue Ox Tools",
+				"first_name": "Lena",
+				"last_name": "Ortiz",
+				"mobile_no": "+1 312 555 0125",
+				"email": "lena.ortiz@example.com",
+				"status": "Rate quote sent",
+				"deal_value": 72000,
+				"pallet_positions": 2400,
+				"storage": "Dry",
+				"orders_a_day": 180,
+				"contract_months": 36,
+				"their_system": "EDI",
+				"source": "Referral",
+				"start_wanted": 40,
+				"next_step": "Ask Lena about the quote",
+				"deal_owner": "ann@example.com",
+				"task": [3, "Ask Lena about the quote"]
+			},
+			{
+				"organization_name": "Harvest Table Foods",
+				"first_name": "Sam",
+				"last_name": "Whitaker",
+				"mobile_no": "+1 312 555 0126",
+				"email": "sam.whitaker@example.com",
+				"status": "Rate quote sent",
+				"deal_value": 96000,
+				"pallet_positions": 1800,
+				"storage": "Frozen",
+				"orders_a_day": 75,
+				"contract_months": 24,
+				"their_system": "EDI",
+				"source": "Broker",
+				"start_wanted": 50,
+				"next_step": "Answer their question on the freezer",
+				"deal_owner": "ann@example.com",
+				"task": [3, "Answer their question on the freezer"]
+			},
+			{
+				"organization_name": "Quill Paper",
+				"first_name": "Joan",
+				"last_name": "Avery",
+				"mobile_no": "+1 312 555 0127",
+				"email": "joan.avery@example.com",
+				"status": "Contract review",
+				"deal_value": 55200,
+				"pallet_positions": 1500,
+				"storage": "Dry",
+				"orders_a_day": 95,
+				"contract_months": 24,
+				"their_system": "None",
+				"source": "Website",
+				"start_wanted": 20,
+				"next_step": "Their lawyer answers",
+				"deal_owner": "ann@example.com",
+				"task": [4, "Their lawyer answers"]
+			},
+			{
+				"organization_name": "Sunny Pet Supply",
+				"first_name": "Theo",
+				"last_name": "Grant",
+				"mobile_no": "+1 312 555 0128",
+				"email": "theo.grant@example.com",
+				"status": "Won",
+				"deal_value": 62400,
+				"pallet_positions": 1600,
+				"storage": "Dry",
+				"orders_a_day": 510,
+				"contract_months": 24,
+				"their_system": "Shopify",
+				"source": "Trade show",
+				"start_wanted": 0,
+				"next_step": "Ask Theo how the first truck went",
+				"deal_owner": "ann@example.com",
+				"task": [5, "Ask Theo how the first truck went"]
+			}
+		]
+	}
+}

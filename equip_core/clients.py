@@ -89,6 +89,11 @@ def find_client(deal):
 			ask(name)
 		client = frappe.db.exists(ORGANIZATION, name) or new_client(name)
 	else:
+		field = deal.meta.get_field("organization_name")
+		needed = field.mandatory_depends_on
+		if needed and frappe.safe_eval(needed.removeprefix("eval:"), None, {"doc": deal.as_dict()}):
+			# The CRM's form marks a field that is needed only sometimes, but saves without it.
+			frappe.throw(_("{0} is required").format(_(field.label)))
 		# Nobody has named a client, so it is the caller. The longest name says most, "Jane Roe" more than "Jane".
 		typed = " ".join(filter(None, (deal.first_name, deal.last_name)))
 		known = contact and frappe.db.get_value("Contact", contact, "full_name")

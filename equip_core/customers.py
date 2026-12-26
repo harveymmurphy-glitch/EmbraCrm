@@ -11,6 +11,8 @@ from equip_core.clients import DEAL, ORGANIZATION, belong, find_client
 
 def connect():
 	"""Runs once, when a company has got both tools."""
+	# A trade may call the CRM's organizations something else, but the ERP has a menu of this name.
+	frappe.db.delete("Translation", {"source_text": "Organization"})
 	for role in ("Sales User", "Sales Manager"):
 		# Read only. Without this the CRM lets every salesperson change and delete what the ERP sells.
 		add_permission("Item", role)
