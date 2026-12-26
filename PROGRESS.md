@@ -2,14 +2,14 @@
 
 ## RESUME HERE
 
-- Task: T03, the CRM in the product. The owner said yes to Frappe CRM on 2026-12-26 and asked that CRM and ERP be separate tools which work alone or together, without complicating things, and that the CRM fit home care with the greatest ease of use and data protection (T07 and part of T04, right after T03). Approved so far: T01, T02a and US1. T02b has an approved spec and nothing built.
-- Tried on 2026-12-26 in a throw-away system: Frappe CRM 16.10.0 on our engine, turned into a warehouse and a home care CRM by data alone. How to do each step is in docs/engine.md, what it lacks in docs/blueprint/7-crm-first.md. Nothing of it is in this repository.
-- Exact next action: T03: the findings of the second round are all built in and the tests of the tools pass. Now one fresh auditor checks these last fixes only, meanwhile `dev/test.sh`; then `dev/test_setup.sh` and the tag T03-approved. T07 is ready behind it: the branch `t07-packs`, whose tests pass; its result needs an audit, then it goes onto main. After that the first part of T04, data protection: docs/tasks/T04a.md is a draft, its spec needs an audit.
+- Task: T03, the CRM in the product. The owner said yes to Frappe CRM on 2026-12-26 and asked that CRM and ERP be separate tools which work alone or together, without complicating things, and that the CRM fit home care with the greatest ease of use and data protection. That is T03, then T07, then T04a. Approved so far: T01, T02a and US1. T02b has an approved spec and nothing built.
+- T03 is built, and every finding of its audits is in. T07 is built on the branch `t07-packs`, which holds `main` as well; the findings of its first audit go in next. How the CRM works inside is in docs/engine.md.
+- Exact next action: T03: one fresh auditor checks the fixes of the last 7 findings only (docs/log.md, "a check of those fixes"). Then `dev/test.sh`, `dev/test_setup.sh` and the tag T03-approved. Meanwhile on `t07-packs`: whole sentences in the packs' texts ("assigned a {0} {1} to you" and others, into which the CRM inserts "deal"), who sees which request, a trade for a company that has the CRM already is refused. Then T07's second audit, and onto main. Then T04a: docs/tasks/T04a.md is a draft, its spec needs an audit.
 - The owner's copy: he wants every file on his PC as well, in the git clone `C:\CRM-ERP`. Bring it up to date after every push, with the steps in docs/log.md under "The owner's copy". When the folder isn't connected to the session, ask him to press Pull there.
 - Last approved: T02a-approved and US1-approved, both on the commit "T02a and US1 approved" of 2026-12-26. Nothing is half-done since then; T02b has only its spec.
 - Commands to start the system and run the tests: `dev/setup.sh` (about 11 minutes the first time, 1 to 2 after that), `dev/test.sh` (about 8 minutes, most of it the company commands); when `dev/` changes also `dev/test_setup.sh`. If Docker is not running in a cloud sandbox: `dockerd > /tmp/dockerd.log 2>&1 &`.
-- Last test run, 2026-12-26: `dev/test.sh` passed on the approved code (12 hook cases, 8 company steps, 6 environment tests; 7 minutes). `dev/test_setup.sh` passed on 9a0e9f9 (5 minutes). The tests of company.py notice every one of about 80 behaviours that were taken away one at a time.
-- Last audit: T02a's last fixes and US1, one fresh separate agent, 2026-12-26: T02a approved; US1 approved after one word was changed. T02b's spec, separate agents, 2026-12-25 and 26: three rounds; approved on the condition that the last two findings go in, and they are in.
+- Last test run, 2026-12-26 16:48: the tests of both tools (`equip_core.tests.test_tools`), exit 0, 9 steps and 8 brand tests, on this commit. The complete `dev/test.sh` passed last on an earlier state of T03 of that morning, `dev/test_setup.sh` on 9a0e9f9.
+- Last audit, 2026-12-26: T03, a check of the last fixes by a separate agent: rejected, 7 findings, all built in since and not audited yet. T07, first audit of the result by a separate agent: rejected, 3 findings.
 
 ## WAITING ON ME
 
@@ -18,7 +18,7 @@
 - Since 2026-12-25: an API account for the product's AI, with a low spending limit (needed at T10).
 - Since 2026-12-25: the name of a stand-in who will learn to restore a company alone (needed at T15).
 - Before the first customer: a US lawyer's check of the open-source licences, of the agreement on health data (HIPAA) and of the privacy law.
-- Since 2026-12-26: making the repository private: on GitHub under Settings, General, Danger Zone, Change visibility. A session isn't allowed to do it. The Claude GitHub App is on this repository now (GitHub names it on the commits of 2026-12-26, not yet on the first one), so the AI should keep its access. If a new session can't read the repository: switch back, and add EmbraCrm to Claude's app under https://github.com/settings/installations.
+- Since 2026-12-26: making the repository private: on GitHub under Settings, General, Danger Zone, Change visibility. A session isn't allowed to do it. The Claude GitHub App is on this repository now, so the AI should keep its access. If a new session can't read the repository: switch back, and add EmbraCrm to Claude's app under https://github.com/settings/installations. On the same page stands Vercel's app: it can read and write this repository, and nothing here needs it. He can take it off.
 
 ## GATES
 
@@ -128,3 +128,7 @@ Stage 5, Agents, Gulf
 - Tags can't be pushed from the cloud workspace (403). Approved commits: T01 = 15d7041; T02a and US1 = see "Last approved".
 - Before any customer gets the role System Manager (T04): the engine lets it run any function as a scheduled job, and so reach other companies' queues. See the end of docs/tasks/T02a-findings.md.
 - Raise `__version__` in equip_core/__init__.py whenever our app gains data (forms, fields, patches), or a restore won't migrate an older backup. T02c will enforce it.
+- For T02c, the production recipe: `/files` as attachments or under the browser rule, and the engine's cube picture; a trade's words after an update of the engine; clients' names stay out of the web server's log; the walk through the pages by hand after every update (test 5 of T03).
+- For T06: phone numbers written differently are different people; an import of a person whose name is taken is refused with the question; merging two organizations that both have a customer leaves one customer without an organization, so merge the customers first; somebody known by the last name only isn't recognized.
+- For T08: a quote for the second person of one name says "(2)". For T09: the invitation email, the browser tab of the calendar and the name of the installable app say "Frappe CRM".
+- Known and left from T03's audits: a customer's administrator can switch on the CRM's own `create_customer_on_status_change` and gets two customers per won deal; a salesperson can empty an organization's customer through the API; someone who calls privately from a firm's contact lands with the firm unless a client is named.

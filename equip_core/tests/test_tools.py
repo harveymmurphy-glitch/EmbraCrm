@@ -458,8 +458,11 @@ class TestTools(UnitTestCase):
 		self.assertEqual(self.make_deal(ann, "0121", **eve)[:2], [mary, "Eve"])
 		self.assertEqual(self.make_deal(ann, "0121", **eve, organization_name=mary)[:2], [mary, "Eve"])
 		self.asked("Empty one of the two", self.make_deal, ann, "0121", **eve, organization_name="Ruth Doyle")
-		# Now she calls and says nothing about Mary, or a contact got another name.
-		self.assertEqual(self.question(ann, first_name="Eve", mobile_no="+1 312 555 0121"), [mary])
+		# She doesn't belong to Mary. The form for her next deal would open with Mary as the client.
+		self.assertEqual(
+			self.make_deal(ann, "0121", first_name="Eve", last_name="Holm")[:2], ["Eve Holm"] * 2
+		)
+		self.assertEqual(self.question(ann, first_name="Eve", mobile_no="+1 312 555 0121"), ["Eve Holm"])
 		both = [{"first_name": "Ida"}, {"first_name": "Gus", "organization_name": "Ida"}]
 		both = [OPEN | {"doctype": "CRM Deal"} | deal for deal in both]
 		self.asked(taken, call, ann, "frappe.client.insert_many", docs=both)
@@ -501,10 +504,34 @@ class TestTools(UnitTestCase):
 		self.assertEqual(
 			self.convert(ann, chosen, first_name="Dan", organization="M. Carver")[:2], [mary, "Dan"]
 		)
-		belongs = {"doctype": "Contact", "filters": {"full_name": "Dan"}, "fieldname": "company_name"}
-		self.assertEqual(call(ann, "frappe.client.get_value", **belongs), {"company_name": mary})
 		dan = {"existing_contact": "Dan", "existing_organization": jim}
-		self.assertEqual(self.convert(ann, dan, first_name="Daniel")[:2], [jim, "Dan"])
+		wrote = {"first_name": "Daniel", "mobile_no": "+1 312 555 0133", "email": "0133@example.com"}
+		self.assertEqual(self.convert(ann, dan, **wrote), [jim, "Dan", "+1 312 555 0133"])
+		self.assertFalse(call(ann, "frappe.client.get", doctype="Contact", name="Dan")["company_name"])
+		# Somebody ties him to Mary. His page opens the form with her, and the next deal may be about another.
+		call(
+			ann,
+			"frappe.client.set_value",
+			doctype="Contact",
+			name="Dan",
+			fieldname="company_name",
+			value=mary,
+		)
+		self.assertEqual(self.question(ann, contact="Dan", organization=mary), [mary])
+		self.assertEqual(self.question(ann, contact="Dan", organization=jim), [])
+		self.assertEqual(self.question(ann, contact=mary, organization=mary), [])
+		maid = self.convert(ann, first_name="Mary", middle_name="Ann", last_name="Carver")
+		self.assertEqual(maid[:2], ["Mary Ann Carver"] * 2)
+
+		# The father's file gets a longer name. His son still isn't the one in it.
+		otto, phone = {"first_name": "Otto", "last_name": "Berg"}, "+1 312 555 0132"
+		self.make_deal(ann, "0132", **otto)
+		names = {"old_name": "Otto Berg", "new_name": "Otto Berg Senior"}
+		call(ann, "frappe.client.rename_doc", doctype="CRM Organization", **names)
+		self.assertEqual(self.question(ann, **otto, mobile_no=phone), ["Otto Berg Senior"])
+		self.assertEqual(self.make_deal(ann, "0132", **otto, **else_), ["Otto Berg", "Otto Berg", phone])
+		contacts = call(ann, "frappe.client.get_list", doctype="Contact", filters={"full_name": "Otto Berg"})
+		self.assertEqual(len(contacts), 2)
 
 		# However a deal is made, its caller stays. A client who is gone leaves no contacts to the next one.
 		noah = {"doctype": "CRM Deal", "first_name": "Noah", "mobile_no": "+1 312 555 0131"}
@@ -673,16 +700,43 @@ class TestTools(UnitTestCase):
 		# Won for the wrong firm, set back, corrected, won again. The bookkeeper can delete the wrong customer.
 		self.make_deal(ann, "0110", first_name="Kim", organization_name="Blue Ox Tools")
 		self.make_deal(ann, "0111", first_name="Lee", organization_name="Kite Cargo")
-		self.win(ann, "0110")
-		deal = self.deal(ann, "0110")
-		for field, value in (("status", "Qualification"), ("organization", "Kite Cargo")):
-			call(ann, "frappe.client.set_value", **deal, fieldname=field, value=value)
+		ira = {"doctype": "Contact", "first_name": "Ira"}
+		ira = call(ann, "frappe.client.insert", doc=ira)["name"]
+		again = [self.make_deal(ann, "0110", first_name="Kim", organization="Blue Ox Tools")]
+		again += [self.make_deal(ann, "0111", first_name="Lee", organization="Blue Ox Tools")]
+		self.assertEqual([names[:2] for names in again], [["Blue Ox Tools", "Kim"], ["Blue Ox Tools", "Lee"]])
+		chosen = call(ann, CREATE_DEAL, doc=OPEN | {"contact": ira, "organization": "Blue Ox Tools"})
+		wrong = {"doctype": "CRM Deal", "filters": {"organization": "Blue Ox Tools"}, "order_by": "creation"}
+		wrong = [deal["name"] for deal in call(ann, "frappe.client.get_list", **wrong)]
+		self.assertEqual([len(wrong), wrong[-1]], [4, chosen])
+		for deal in wrong:
+			deal = {"doctype": "CRM Deal", "name": deal}
+			call(ann, "frappe.client.set_value", **deal, fieldname="status", value="Won")
+		# The bookkeeper knows someone at the wrong firm, and he stands in the deal as well.
+		ned = {"doctype": "Contact", "first_name": "Ned", "company_name": "Blue Ox Tools"}
+		ned |= {"phone_nos": [{"phone": "+1 312 555 0134", "is_primary_mobile_no": 1}]}
+		ned |= {"links": [{"link_doctype": "Customer", "link_name": "Blue Ox Tools"}]}
+		ned = call(web(CARE, "bob"), "frappe.client.insert", doc=ned)["name"]
+		call(ann, "crm.fcrm.doctype.crm_deal.crm_deal.add_contact", deal=wrong[0], contact=ned)
+		deal = {"doctype": "CRM Deal", "name": wrong[0]}
+		empty = {"fieldname": "organization", "value": ""}
+		self.asked("needs its client", call, ann, "frappe.client.set_value", **deal, **empty)
+		for name in wrong:
+			for field, value in (("status", "Qualification"), ("organization", "Kite Cargo")):
+				change = {"doctype": "CRM Deal", "name": name, "fieldname": field, "value": value}
+				call(ann, "frappe.client.set_value", **change)
 		# A quote goes to the right one now, and Kim is nobody's contact at the wrong one.
 		url = call(ann, f"{LINK}.get_quotation_url", crm_deal=deal["name"])
 		self.assertIn("quotation_to=CRM+Deal", url)
-		self.assertEqual(self.customers("Blue Ox Tools"), [["Blue Ox Tools", "Company", [], 0]])
-		self.assertEqual(self.caller(ann, deal["name"])["company_name"], "Kite Cargo")
-		self.win(ann, "0110")
+		self.assertEqual(
+			self.customers("Blue Ox Tools"), [["Blue Ox Tools", "Company", ["+1 312 555 0134"], 0]]
+		)
+		firms = {"doctype": "Contact", "fields": ["first_name", "company_name"], "order_by": "first_name"}
+		firms["filters"] = {"first_name": ("in", ["Ira", "Kim", "Lee", "Ned"])}
+		firms = [list(row.values()) for row in call(ann, "frappe.client.get_list", **firms)]
+		right = [[name, "Kite Cargo"] for name in ("Ira", "Kim", "Lee")]
+		self.assertEqual(firms, [*right, ["Ned", "Blue Ox Tools"]])
+		call(ann, "frappe.client.set_value", **deal, fieldname="status", value="Won")
 		found = self.customers("Blue Ox Tools", "Kite Cargo")
 		self.assertEqual([[row[0], row[3]] for row in found], [["Blue Ox Tools", 0], ["Kite Cargo", 1]])
 
@@ -722,7 +776,7 @@ class TestTools(UnitTestCase):
 		contacts = call(
 			ann, "frappe.client.get_list", doctype="Contact", filters={"company_name": "Kite Freight"}
 		)
-		self.assertEqual(len(contacts), 3)
+		self.assertEqual(len(contacts), 4)
 
 		# A firm that is called like a person, and a second person of that name. Bills don't carry the number.
 		pat, taken = {"first_name": "Pat", "last_name": "Murphy"}, "is in your files already"
@@ -767,8 +821,18 @@ class TestTools(UnitTestCase):
 			people.submit(call, cleo, f"{LINK}.check_customer_for_quotation", quotation=quote)
 			time.sleep(5)  # until both of them wait
 			held.commit()
+			self.make_deal(ann, "0135", first_name="Finn", organization_name="Twin Docks")
+			self.make_deal(cleo, "0136", first_name="Gail", organization="Twin Docks")
+			held.sql("select name from `tabCRM Organization` where name = 'Twin Docks' for update")
+			wins = [people.submit(self.win, *one) for one in ((ann, "0135"), (cleo, "0136"))]
+			time.sleep(5)
+			held.commit()
+			for win in wins:
+				win.result()
 		held.close()
 		self.assertEqual(self.customers("Rosa Diaz"), [["Rosa Diaz", "Individual", ["+1 312 555 0107"], 1]])
+		phones = ["+1 312 555 0135", "+1 312 555 0136"]
+		self.assertEqual(self.customers("Twin Docks"), [["Twin Docks", "Company", phones, 2]])
 
 	def test_7_the_crm_cannot_change_items(self):
 		for name in ("ann", "cleo"):

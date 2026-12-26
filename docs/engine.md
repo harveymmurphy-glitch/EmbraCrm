@@ -103,5 +103,7 @@ Frappe 16.68.0, ERPNext 16.64.1. Read on 2026-12-25. Check a line again after an
 - `CRM Product` with `sync_products` on changes, renames and shares the ERP's items.
 - Shared lists that aren't `public` save themselves on any change by anybody. A phone opens the first list that is marked as default, in the order leads, deals, contacts, organizations.
 - Start pages and dashboard are records of `CRM Dashboard`: "Home - Agent Default", "Home - Manager Default", "Manager Dashboard".
+- A contact's page opens the form for a new deal with the text in `company_name` as its client. A form script gets no word when the form opens, only `onBeforeCreate`.
+- Saving a contact reads every linked record again (`set_link_title`), without a lock. A record that another request has just made isn't seen, and the save fails.
 - In the short form the names of the sections matter: `contact_section`, `contact_details_section`, `organization_section`, `organization_details_section` drive its two switches.
 - Only its makers can change: the button "Enrich", dates like "25 Dec, 04:07 pm", amounts like "$ 2,800.00", the legend of "Sales trend".

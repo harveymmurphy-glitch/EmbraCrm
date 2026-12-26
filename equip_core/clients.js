@@ -22,6 +22,10 @@ class CRMDeal {
 				return
 			}
 			doc.somebody_else = 1
+			if (doc.organization) {
+				doc.organization = null
+				this.throwError(__('Who is the client?'))
+			}
 		}
 	}
 
