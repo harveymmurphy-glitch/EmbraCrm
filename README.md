@@ -29,4 +29,6 @@ Every customer has a company of its own: one database, its own files, its own en
 
 `--tool` is `crm` or `erp`; give it twice for both. Both open at the company's address: people who may use the CRM start there, everybody else in the ERP.
 
+`python3 dev/walk.py` walks through the CRM in a real browser, after `dev/test.sh` and after every update of the engine. It needs `pip install playwright` and Google Chrome.
+
 After a restore all email of that company waits: look at its Email Queue, delete what went out already, then press Resume Sending.

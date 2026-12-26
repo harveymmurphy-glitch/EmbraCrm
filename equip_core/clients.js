@@ -7,13 +7,12 @@ class CRMDeal {
 		// The form's button stays alive while the server is asked. A second click must not make a second deal.
 		if (this.waiting) throw new Error('One click is enough')
 		doc.somebody_else = 0
-		if (doc.organization && doc.organization_name && !this.same(doc.organization, doc.organization_name)) {
-			// The form hides what was chosen or typed first, and would send both.
-			const title = __('{0} is chosen from the list, and {1} is typed', [doc.organization, doc.organization_name])
-			const [chosen, typed] = [__('The chosen one'), __('The typed one')]
-			if ((await this.ask(title, __('Which one is it?'), [chosen, typed])) === chosen) doc.organization_name = null
-			else doc.organization = null
-		}
+		// The form hides whom somebody chose or typed before turning the switch, and would send both.
+		const label = [...window.document.querySelectorAll('[role=dialog] div')].find(
+			(one) => !one.children.length && one.textContent.trim() === __('Choose Existing Organization'),
+		)
+		const known = label?.parentElement.querySelector('[role=switch]')?.getAttribute('aria-checked')
+		if (known) doc[known === 'true' ? 'organization_name' : 'organization'] = null
 		const [same, other] = [__('Same person'), __('Somebody else')]
 		for (const file of await this.files()) {
 			const title = __('{0} is in your files already', [file])
@@ -40,10 +39,6 @@ class CRMDeal {
 		} finally {
 			this.waiting = false
 		}
-	}
-
-	same(one, other) {
-		return one.trim().toLowerCase() === other.trim().toLowerCase()
 	}
 
 	ask(title, message, answers) {

@@ -65,6 +65,8 @@ Only add to this file. Decisions carry their reason. Each session adds up to thr
 - 2026-12-26 T03, a check of those fixes: rejected, 7 findings, most of them variants of one thing. The code guessed by age which ties a wrong deal had made. Now it marks them when it makes them (`company_by_deal` on the contact, `by_deal` on the link), and a correction takes back what is marked and nothing else.
 - 2026-12-26 T07, first audit of the result: rejected, 3 findings. The one that matters: a hospital's case manager was tied to her first patient, and the form for the next one opened in that patient's file. Decision: a contact belongs to a firm or to his own file. Whoever calls for somebody else is not tied to him. The price: a client's page doesn't list the daughter, her request does. Staff can put her on the page by hand; then the form asks.
 - 2026-12-26 The usage limit cut the work off a second time, at 08:14. Nothing was lost, both auditors went on at 16:00.
+- 2026-12-26 T03, a check of the seven fixes: all right, and three new findings, built in. The first was in the CRM all along: its form for a new deal opens with whatever stood in the last one, a chosen client unseen. Seen with the home care pack: the next caller's form still said "Agnes has dementia." The CRM's own dialog for converting leads empties itself, this one doesn't; its makers should hear about it, if the owner agrees to a public report. The other two: a bookkeeper with an old page open wiped a new tie, and a mark stayed behind on a tie that was taken back.
+- 2026-12-26 What the form does in the browser no test could see, so the repository has `dev/walk.py`, which needs Playwright and Chrome on the computer that runs it. The complete test run doesn't depend on it.
 
 ## Sessions
 

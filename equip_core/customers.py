@@ -5,6 +5,7 @@ import click
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.permissions import add_permission, update_permission_property
+from frappe.utils import now
 
 from equip_core.clients import (
 	DEAL,
@@ -98,6 +99,8 @@ def of_deal(deal):
 			# Saving the contact would look for the customer, and not see the one whom somebody else made just now.
 			link = {"link_doctype": "Customer", "link_name": customer, "by_deal": 1}
 			record.append("links", link).db_insert()
+			# Whoever has the contact open can't save it without the link now.
+			frappe.db.set_value(doctype, name, "modified", now())
 	return customer
 
 
@@ -125,6 +128,7 @@ def on_deal(deal, method):
 		for contact in only_here(deal, before) if wrong and wrong != right else ():
 			link = {"parenttype": "Contact", "parent": contact, "link_doctype": "Customer"}
 			frappe.db.delete("Dynamic Link", link | {"link_name": wrong, "by_deal": 1})
+			frappe.db.set_value("Contact", contact, "modified", now())
 	if frappe.db.get_value("CRM Deal Status", deal.status, "type") == "Won":
 		of_deal(deal)
 

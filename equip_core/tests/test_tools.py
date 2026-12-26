@@ -716,11 +716,13 @@ class TestTools(UnitTestCase):
 		ned = {"doctype": "Contact", "first_name": "Ned", "company_name": "Blue Ox Tools"}
 		ned |= {"phone_nos": [{"phone": "+1 312 555 0134", "is_primary_mobile_no": 1}]}
 		ned |= {"links": [{"link_doctype": "Customer", "link_name": "Blue Ox Tools"}]}
-		ned = call(web(CARE, "bob"), "frappe.client.insert", doc=ned)["name"]
+		bob = web(CARE, "bob")
+		ned = call(bob, "frappe.client.insert", doc=ned)["name"]
 		call(ann, "crm.fcrm.doctype.crm_deal.crm_deal.add_contact", deal=wrong[0], contact=ned)
 		deal = {"doctype": "CRM Deal", "name": wrong[0]}
 		empty = {"fieldname": "organization", "value": ""}
-		self.asked("needs its client", call, ann, "frappe.client.set_value", **deal, **empty)
+		self.asked("needs a client", call, ann, "frappe.client.set_value", **deal, **empty)
+		page = call(bob, "frappe.client.get", doctype="Contact", name="Lee")
 		for name in wrong:
 			for field, value in (("status", "Qualification"), ("organization", "Kite Cargo")):
 				change = {"doctype": "CRM Deal", "name": name, "fieldname": field, "value": value}
@@ -736,14 +738,24 @@ class TestTools(UnitTestCase):
 		firms = [list(row.values()) for row in call(ann, "frappe.client.get_list", **firms)]
 		right = [[name, "Kite Cargo"] for name in ("Ira", "Kim", "Lee")]
 		self.assertEqual(firms, [*right, ["Ned", "Blue Ox Tools"]])
+		# He had Lee's page open meanwhile, with the wrong tie.
+		self.asked("has been modified", call, bob, "frappe.client.save", doc=page)
+		# Ann enters a firm by hand. That stays.
+		hand = {"doctype": "Contact", "name": ira, "fieldname": "company_name", "value": "Blue Ox Tools"}
+		call(ann, "frappe.client.set_value", **hand)
+		more = {"doctype": "CRM Deal", "name": call(ann, CREATE_DEAL, doc=OPEN | {"contact": ira})}
+		call(ann, "frappe.client.set_value", **more, fieldname="organization", value="Kite Cargo")
+		self.assertEqual(self.caller(ann, more["name"])["company_name"], "Blue Ox Tools")
 		call(ann, "frappe.client.set_value", **deal, fieldname="status", value="Won")
 		found = self.customers("Blue Ox Tools", "Kite Cargo")
 		self.assertEqual([[row[0], row[3]] for row in found], [["Blue Ox Tools", 0], ["Kite Cargo", 1]])
 
 		# Won too early. The customer goes, the deal and its caller stay.
 		self.make_deal(ann, "0119", first_name="Uma", organization_name="Early Bird")
-		self.win(ann, "0119")
 		early = self.deal(ann, "0119")
+		page = call(bob, "frappe.client.get", doctype="Contact", name="Uma")
+		self.win(ann, "0119")
+		self.asked("has been modified", call, bob, "frappe.client.save", doc=page)
 		call(ann, "frappe.client.set_value", **early, fieldname="status", value="Qualification")
 		inside("delete_customers", CARE, __name__)
 		self.assertFalse(self.customers("Blue Ox Tools", "Early Bird"))
@@ -776,7 +788,7 @@ class TestTools(UnitTestCase):
 		contacts = call(
 			ann, "frappe.client.get_list", doctype="Contact", filters={"company_name": "Kite Freight"}
 		)
-		self.assertEqual(len(contacts), 4)
+		self.assertEqual(len(contacts), 3)
 
 		# A firm that is called like a person, and a second person of that name. Bills don't carry the number.
 		pat, taken = {"first_name": "Pat", "last_name": "Murphy"}, "is in your files already"

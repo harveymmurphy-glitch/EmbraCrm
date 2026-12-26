@@ -28,12 +28,20 @@ def prepare():
 		"hidden": 1,
 	}
 	create_custom_fields({ORGANIZATION: [person], "Contact": [mark]})
-	doctype, name, script = "CRM Form Script", "Same name", Path(__file__).with_suffix(".js").read_text()
-	if frappe.db.exists(doctype, name):
-		frappe.db.set_value(doctype, name, "script", script)
+	ours = Path(__file__).parent
+	save_script(DEAL, "Same name", (ours / "clients.js").read_text())
+	empty = (ours / "empty.js").read_text()
+	for doctype in (DEAL, "CRM Lead", ORGANIZATION, "CRM Task", "FCRM Note"):
+		script = empty.replace("CRMRecord", doctype.replace(" ", "")).replace("CRM Record", doctype)
+		save_script(doctype, f"Empty form: {doctype}", script)
+
+
+def save_script(doctype, name, script):
+	if frappe.db.exists("CRM Form Script", name):
+		frappe.db.set_value("CRM Form Script", name, "script", script)
 	else:
-		more = {"dt": DEAL, "view": "Form", "enabled": 1, "is_standard": 1}
-		frappe.get_doc({"doctype": doctype, "name": name, "script": script} | more).insert()
+		more = {"dt": doctype, "view": "Form", "enabled": 1, "is_standard": 1}
+		frappe.get_doc({"doctype": "CRM Form Script", "name": name, "script": script} | more).insert()
 
 
 @frappe.whitelist()
@@ -224,11 +232,11 @@ def on_deal(deal, method):
 	if not wrong or wrong == deal.organization:
 		return
 	if not deal.organization:
-		text = _("Every deal needs its client. Choose the right one in the place of {0}.")
+		text = _("This needs a client. Choose the right one in the place of {0}.")
 		frappe.throw(text.format(escape_html(wrong)))
 	for contact in only_here(deal, wrong):
 		told = {"name": contact, "company_name": wrong, "company_by_deal": wrong}
-		frappe.db.set_value("Contact", told, "company_name", None)
+		frappe.db.set_value("Contact", told, {"company_name": None, "company_by_deal": None})
 		belong(contact, deal.organization, by_deal=True)
 
 
